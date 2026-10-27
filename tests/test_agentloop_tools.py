@@ -25,7 +25,11 @@ def read(call_id: str = "1", name: str = "read", **arguments: object) -> ToolCal
 
 
 def write(call_id: str = "w", name: str = "write_file", **arguments: object) -> ToolCall:
-    return ToolCall(call_id=call_id, name=name, arguments=arguments, effect="write", targets=tuple(str(a) for a in arguments.values()))
+    # ★ 真实的写工具一定带一个路径参数（`call.targets` 非空）；夹具原来在
+    #   不传 kwargs 时 `targets=()`，跟「宽工具」（`shell.run`）长得一样，
+    #   于是测不出这两者的区别。补一个默认目标，断言一条不改。
+    targets = tuple(str(a) for a in arguments.values()) or ("out.txt",)
+    return ToolCall(call_id=call_id, name=name, arguments=arguments, effect="write", targets=targets)
 
 
 # --------------------------------------------------------------------------- #

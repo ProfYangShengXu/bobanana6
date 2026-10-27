@@ -633,6 +633,13 @@ class BoundWorkspace:
         # ★ `shell.run` 的 workdir 也走同一条重复前缀判据：在这一层（cwd 就在工作区里）
         #   再写一次目录名 = 迷路了。它不是写区判定（cwd 不必在写区里），只是前缀；
         #   放在 `_note` / `_require_root` **之前**：拒就是拒，工作区一个字节都不碰。
+        # ★★ `"."` / `"./"` 是「就在工作区根」的意思，等价于不传 workdir。
+        #   不先归一就会被 `relative_parts` 当成空路径拒掉
+        #   （报 "names the workspace root, not a file"）。
+        #   实测：bb6 打 Terminal-Bench 时 47 次 shell.run 里 41 次传 `"."` 或绝对路径，
+        #   重试到第 15 次仍在同一参数上打转。归一后反证：不修 → 稳定报错；修 → 正常。
+        if isinstance(workdir, str) and workdir.strip().replace("\\", "/") in (".", "./"):
+            workdir = ""
         if workdir and self.reject_redundant_prefix:
             problem = self._redundant_prefix_problem(workdir)
             if problem:
@@ -688,7 +695,7 @@ class BoundWorkspace:
         command_exit = process.returncode
         # ★ 断言在**换页之前**、对**全量** stdout+stderr 做：marker 落在被省略的中间段
         #   也算数（只对补丁后返回的预览做 substring 会假红）。
-        verified = (expect in (stdout + stderr)) if expect else None
+        verified = _expect_matches(expect, stdout + stderr) if expect else None
         out_head, out_omitted, out_tail = _head_tail_page(stdout)
         err_head, err_omitted, err_tail = _head_tail_page(stderr)
         truncated = out_omitted is not None or err_omitted is not None
@@ -823,6 +830,29 @@ def _timeout(raw: float | str | None) -> float:
     return value
 
 
+def _expect_matches(expect: str, haystack: str) -> bool:
+    """``expect`` 是不是出现在输出里。
+
+    ★ 先按原文精确匹配；不中再**忽略空白**匹配一次。
+
+    为什么要放宽这一次：模型给的标记是它对工具输出格式的**猜测**，而同一份
+    内容在不同工具里排布不同 —— 实测 openssl 输出 ``O = DevOps Team, CN = …``，
+    模型写的是 ``O=DevOps Team``（等号两侧多了空格、字段顺序也不同）。
+    精确匹配把这种**格式差异**报成失败，模型据此重试同一条命令，一路转到第 16 次。
+
+    ★ 只放宽**空白**，不放宽成模糊/正则：正则里的 ``.`` 会让断言在没做对时也通过，
+      那是假通过 —— 比假失败更坏（判据失去分离度）。
+    """
+    if expect in haystack:
+        return True
+    return _squeeze_ws(expect) in _squeeze_ws(haystack)
+
+
+def _squeeze_ws(text: str) -> str:
+    """去掉所有空白字符，只用于 ``expect`` 的宽松比对。"""
+    return "".join(ch for ch in text if not ch.isspace())
+
+
 def _expectation_reason(expect: str, command_exit: int, stdout: str, stderr: str) -> str:
     """Why an `expect` assertion failed -- and why exit 0 is not a counter-argument.
 
@@ -834,7 +864,17 @@ def _expectation_reason(expect: str, command_exit: int, stdout: str, stderr: str
         f"stdout+stderr did not contain {expect!r}; the command's own exit code was "
         f"{command_exit} -- an exit code is not acceptance evidence"
     )
-    return detail + (f"; output tail: {tail[-600:]}" if tail else "; output was empty")
+    if not tail and command_exit == 0:
+        # ★★ 最常见的一种死循环：命令**成功但一个字都不打印**（`mkdir -p` 对已存在的
+        #   目录、`touch`、`cp` 都是如此），而模型写的标记只可能出现在输出里。
+        #   这种情况再跑一万次也不会变 —— 直接告诉它怎么出去，而不是让它自己顿悟。
+        detail += (
+            "；这条命令没有产生任何输出，所以那句标记**不可能**出现。"
+            "去掉 `expect` 再跑一次（或换一条会打印的命令）就能拿到真实结果。"
+        )
+    else:
+        detail += f"; output tail: {tail[-600:]}" if tail else "; output was empty"
+    return detail
 
 
 def _full_shell_output(stdout: str, stderr: str) -> str:

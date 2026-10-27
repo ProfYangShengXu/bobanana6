@@ -262,6 +262,7 @@ def run_task(
     workspace_seed: Callable[[Path], None] | None = None,
     observe: bool = False,
     max_calls: int | None = None,
+    max_wall_s: int | None = None,
     at_commit: str | None = None,
 ) -> TaskRun:
     """Run one acceptance task through the real assembly point.
@@ -358,6 +359,11 @@ def run_task(
         # ★ 轮次上限跟着声明的 budget 走（`runtime.py` 的 `LoopConfig(max_turns=budget.max_calls)`），
         #   所以这一个开关同时管"多少次模型调用"和"多少轮"。
         argv.extend(["--max-calls", str(max_calls)])
+    if max_wall_s is not None:
+        # ★ 整跑总墙钟（`Budget.max_wall_s` 是**总闸**，见 `services/escalation.py`）。
+        #   不传时 CLI 默认 3600 秒 —— 多块长任务会跑到一半被总闸掐掉，
+        #   而掐掉时 reports/ 还没写，表现为"进程突然没了、找不到失败原因"。
+        argv.extend(["--max-wall-s", str(max_wall_s)])
     if offline:
         argv.append("--offline")
     if workspace:

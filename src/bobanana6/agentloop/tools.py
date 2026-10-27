@@ -209,9 +209,17 @@ def order_results(calls: Sequence[ToolCall], results: Iterable[ToolResult]) -> t
 
 
 def call_signature(call: ToolCall) -> str:
-    """A content fingerprint of a call -- never an index or ``id()`` (坑 11)."""
+    """A content fingerprint of a call -- never an index or ``id()`` (坑 11).
+
+    ★ ``expect`` 被**排除**在指纹之外：它是「我期望在输出里看到什么」，不是
+    「我做了什么」。算进指纹的后果实测过 —— 同一个 ``mkdir -p /app/ssl`` 配上
+    7 个不同的 ``expect`` 就连跑 7 次，每次签名都不同，重复检测一次都不触发，
+    把 15 分钟的预算烧在了同一条命令上。
+    """
+    arguments = dict(call.arguments)
+    arguments.pop("expect", None)
     payload = json.dumps(
-        {"name": call.name, "effect": call.effect, "arguments": call.arguments},
+        {"name": call.name, "effect": call.effect, "arguments": arguments},
         sort_keys=True,
         separators=(",", ":"),
         ensure_ascii=True,
@@ -298,6 +306,15 @@ def loop_keys(call: ToolCall) -> tuple[tuple[str, str], ...]:
 class GuardrailConfig:
     repeat_block_after: int = 4  # blame: fail-closed — 省略即 4 次就拦，方向保守
     same_tool_block_after: int = 6  # blame: fail-closed — 省略即 6 次就拦，方向保守
+    #: ★★ 连续同签名的上限（**不问成败**）。0 = 关闭。
+    #:
+    #: 上面两条只统计**失败**，于是"成功的重复"一路畅通：实测一道日志汇总题，
+    #: 模型连续 17 次跑同一条 `find`（多数 exit 0），预算全烧在"再查一遍"上，
+    #: 产物一个没写。重复消耗不只发生在失败时。
+    #:
+    #: 只数**连续**：插进任何一条不同的调用就清零 —— 修完再跑一遍同一个验证
+    #: 是正常动作，不该被拦。
+    repeat_any_block_after: int = 6
     max_calls_per_turn: int = 0  # 0 = unlimited  # blame: fail-open — 省略即**无上限**（0 = unlimited）；单轮调用数不设闸，方向危险
     #: ★ The *hint* threshold (part of this turn's fix): from the Nth execution of
     #: the same action on the same target -- success or failure, it does not matter
@@ -330,6 +347,10 @@ class ToolCallGuardrailController:
         #   drives one block) and are deliberately not cleared by ``reset_for_turn``.
         self._activity: dict[str, int] = {}
         self._activity_marks: dict[str, tuple[int, str]] = {}
+        # ★ 连续同签名的游标（不问成败）：同 ``_activity`` 一样跨 turn 存活，
+        #   因为"连续 17 次同一条命令"本来就是跨 turn 发生的。
+        self._last_signature: str = ""
+        self._signature_streak: int = 0
         self.reset_for_turn()
 
     @property
@@ -364,12 +385,38 @@ class ToolCallGuardrailController:
         if repeats >= self._config.repeat_block_after:
             self._halted = True
             return blocked_tool_result(
-                call.call_id, f"the same call already failed {repeats} times", error_type="repeat_failure"
+                call.call_id,
+                f"同一组参数已经失败 {repeats} 次，**本次没有执行**："
+                "同样的调用再来一次不会有不同的结果。要往下走只能三选一 —— "
+                "① 换参数、② 换工具、③ 去掉可选断言（例如 `shell.run` 的 `expect`）："
+                "命令本身可能已经成功，失败的是你自己给它的那条断言。",
+                error_type="repeat_failure",
             )
         if self._tool_failures.get(call.name, 0) >= self._config.same_tool_block_after:
             self._halted = True
             return blocked_tool_result(
                 call.call_id, f"tool {call.name!r} is failing repeatedly", error_type="same_tool_failure"
+            )
+        # ★★ 连续同签名 —— **不问成败**。上面两条只认失败，成功的重复一路畅通；
+        #   实测一道日志汇总题里，模型连续 17 次跑同一条 `find`（多数 exit 0），
+        #   预算全烧在"再查一遍"上，产物一个没写。
+        #   只数**连续**：插进任何一条不同的调用就清零。
+        sig_now = call_signature(call)
+        if sig_now == self._last_signature:
+            self._signature_streak += 1
+        else:
+            self._last_signature = sig_now
+            self._signature_streak = 1
+        if (
+            self._config.repeat_any_block_after > 0
+            and self._signature_streak > self._config.repeat_any_block_after
+        ):
+            self._halted = True
+            return blocked_tool_result(
+                call.call_id,
+                f"同一组参数已经连续执行 {self._signature_streak - 1} 次，**本次没有执行**："
+                "重复查同一件事不会产生新信息。换命令、换参数，或者直接去做下一步产物。",
+                error_type="repeat_call",
             )
         # ★ Only an *allowed* call counts as activity (a blocked call is already
         #   answered by the guardrails above). Success and failure both count -- the
@@ -414,9 +461,14 @@ class ToolCallGuardrailController:
 
     def observe(self, call: ToolCall, result: ToolResult) -> None:
         if result.ok:
-            if call.effect == "write":
+            if call.effect == "write" and tuple(call.targets):
                 # ★ A successful mutation makes every earlier identical failure a
-                # new experiment, so the repeat counter is no longer evidence.
+                #   new experiment, so the repeat counter is no longer evidence.
+                # ★★ 但「宽工具」（`shell.run`，`targets` 为空）的一次成功**不足以**
+                #   作废之前那条一直失败的调用：它每跑成一条无关命令就清空一次，
+                #   于是 `repeat_block_after` 永远到不了。
+                #   实测：bb6 打 Terminal-Bench 时同一组参数失败 16 次仍在跑，
+                #   拦截计数被成功命令反复清零，只有提示计数涨到了 16。
                 self._repeat_failures.clear()
             self._tool_failures[call.name] = 0
             return
