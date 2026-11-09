@@ -25,8 +25,10 @@ from __future__ import annotations
 
 import contextlib
 import csv
+import hashlib
 import io
 import json
+import os
 import time
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -34,6 +36,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, NoReturn
 
+from ..agentloop.compress import estimate_tokens
 from ..agentloop.errors import FailoverReason
 from ..agentloop.events import EventLog
 from ..agentloop.gate import GateVerdict
@@ -63,9 +66,20 @@ from ..core.ports import LLMClient, ToolSet
 from ..services.checks import SHELL_COMMAND_CHECK, BlockJudge
 from ..services.registry import ToolRegistry
 from ..services.textops import DEFAULT_LIMIT, MAX_LIMIT
+from ..services.trace_record import (
+    ARTIFACT_WRITE,
+    MODEL_REQUEST,
+    MODEL_RESPONSE,
+    TOOL_CALL,
+    TOOL_RESULT,
+    VERIFY_REPORT,
+    TraceRecord,
+    clip_text,
+)
 from ..services.traces import TraceStore
 from ..services.workspace import (
     MAX_WRITE_BYTES,
+    WorkspaceError,
     WorkspaceLedger,
     WriteBudget,
     WriteBudgetExceeded,
@@ -1834,6 +1848,12 @@ class LoopIOImpl(LoopIO):
     #:   `None` = 这个部署不记过程（既有读数一个字节都不变）。
     #:   ★ 记的落点在 `execute()` —— 每个工具结果都从那里过（与 `tool_result` 事件同一个单点）。
     traces: TraceStore | None = None  # blame: fail-closed — 省略即"这个部署不记过程"，既有读数一个字节都不变
+    #: ★★ 现场记录层（`services/trace_record.py`）：这一块每一次模型请求 / 工具调用 /
+    #:   落盘 / 判定都在这里留一条。``None`` = 这个部署没有工作区（或显式关掉）——
+    #:   那就没有 ``<workspace>/.bb6/trace``，如实不记，而不是记到别处假装有。
+    trace: TraceRecord | None = None  # blame: fail-closed — 省略即"不记现场"，不会凭空造一条 trace
+    #: 块内工具调用序号（``step``）。与 ``calls``（模型调用轮次）分开：一轮可以有多条工具。
+    tool_steps: int = 0  # blame: whitelist — 只是事件里的序号，不参与任何判定
     #: ★★ 来源表形状画像的**一次算、全块复用**（`None` = 还没算过）。
     #: 为什么必须缓存：`_constant_brief_entries` **每一轮**都会被调，而画像是 O(表的大小)。
     #: ★ 缓存也保证"同一块内每一轮的前缀逐字节相同"（缓存从第 0 个 token 命中的前提）。
@@ -2436,10 +2456,13 @@ class LoopIOImpl(LoopIO):
             return None
         self.reasked = True
         self.calls += 1
+        prompt = self.prompt(state)
+        schemas = tool_schemas(self.toolset)
+        request_seq = self._note_model_request(prompt, schemas)
         try:
             response = self.client.complete(
-                self.prompt(state),
-                tool_schemas(self.toolset),
+                prompt,
+                schemas,
                 cap,
                 response_format=candidate_response_format(),
             )
@@ -2449,10 +2472,13 @@ class LoopIOImpl(LoopIO):
                 # ★ 与 `_complete` 同一处理（赋值顺序故意相反：让变异锚点保持唯一）。
                 self.response_format.refused = True
                 self.response_format.enabled = False
+                self._note_model_response(request_seq, None, exc)
                 return None
+            self._note_model_response(request_seq, None, exc)
             raise
         # ★ 记下"这一轮它在干活还是在答题"：下一轮要不要锁 schema 由它决定。
         self.last_had_tool_calls = bool(getattr(response, "tool_calls", ()) or ())
+        self._note_model_response(request_seq, response, None)
         return response
 
     def _reconcile_workspace(self, candidate: Candidate, text: str) -> Candidate:
@@ -3011,6 +3037,10 @@ class LoopIOImpl(LoopIO):
             # `may_write(..., frozen_paths=None)`：不在写区就拒 —— 只有写区放行。
             outside = "`you_may_write` 之外一律不许写（调用方没有声明别人的东西是哪些）。"
             empty = "（`you_may_write` 为空 = 这一块不许写任何文件：产物写在答案 JSON 里。）"
+            shell_note = (
+                "★ 写交付物只走 `files.write`（用它写 shell 重定向/heredoc/`tee` 会被拒）；"
+                "那一步的回执才告诉你落点。"
+            )
         else:
             # `may_write(..., frozen_paths=…)`：写区永远可写 + frozen 之外也可以写（草稿纸）。
             outside = (
@@ -3021,6 +3051,10 @@ class LoopIOImpl(LoopIO):
                 "（`you_may_write` 为空 = 这一块没有文件形式的交付区："
                 "把产物写在答案 JSON 里，别去猜一个路径。）"
             )
+            shell_note = (
+                "★ 写交付物只走 `files.write`（用它写 shell 重定向/heredoc/`tee` 会被拒）；"
+                "那一步的回执才告诉你落点。其它文件（脚本、临时文件、编译产物）用 shell 写没问题。"
+            )
         return {
             "you_may_write": allowed,
             "never_write": frozen,
@@ -3030,8 +3064,8 @@ class LoopIOImpl(LoopIO):
                 + outside
                 + "★ 你的**产物必须落在 `you_may_write` 里** —— 不要写到工作目录【之外】："
                 "判定器只读工作目录，写到别处等于没交。"
-                "`shell.run` 能写到任何地方：用它时一律用相对路径，"
-                "或用 system 里那个前缀拼出来的绝对路径。"
+                + shell_note
+                + "路径一律用相对工作目录的写法。"
                 + (empty if not allowed else "")
             ),
         }
@@ -3163,16 +3197,84 @@ class LoopIOImpl(LoopIO):
             return False
         return not (self._must_read_sources() and not self.read_sources)
 
-    def _complete(self, state: LoopState, max_tokens: int) -> ModelResponse:
-        """One model call, with capability negotiation around the answer schema.
+    def _note_model_request(self, prompt: Sequence[Mapping[str, Any]], schemas: Sequence[Mapping[str, Any]]) -> int | None:
+        """``model/request``: **送给模型的那份上下文**也留档（这是"它当时看到了什么"）。"""
+        if self.trace is None:
+            return None
+        system = ""
+        for message in prompt:
+            if message.get("role") == "system":
+                system = str(message.get("content") or "")
+                break
+        names = [
+            str(((tool.get("function") or {}).get("name")) or "")
+            for tool in schemas
+            if isinstance(tool, Mapping)
+        ]
+        payload: dict[str, Any] = {
+            "turn": self.calls,
+            "messages": len(prompt),
+            "system_sha256": hashlib.sha256(system.encode("utf-8", "replace")).hexdigest() if system else "",
+            "system_head": system[:200],
+            "tools": [name for name in names if name],
+            "est_input_tokens": estimate_tokens(prompt),
+        }
+        return self.trace.emit(MODEL_REQUEST, payload, block_id=self.subtask.id, step=self.calls)
 
-        ★ A service that does not understand ``response_format`` must not turn into
-        a hard failure: it is asked once, refused once, and then the layer is off for
-        the rest of the run. That is negotiation, not a retry policy -- the call is
-        only repeated when the failure *is* the capability answer.
+    def _note_model_response(
+        self,
+        request_seq: int | None,
+        response: ModelResponse | None,
+        error: BaseException | None,
+    ) -> None:
+        if self.trace is None:
+            return
+        if error is not None:
+            payload: dict[str, Any] = {
+                "turn": self.calls,
+                "finish_reason": "error",
+                "finish_reason_source": "declared_by_client_exception",
+                "content_chars": 0,
+                "tool_calls": [],
+                "usage": {},
+                "error": f"{type(error).__name__}: {error}",
+            }
+        else:
+            usage = dict(response.usage) if response is not None and isinstance(response.usage, Mapping) else {}
+            calls = [
+                str(((call.get("function") or {}).get("name")) or "")
+                for call in (response.tool_calls if response is not None else ())
+                if isinstance(call, Mapping)
+            ]
+            payload = {
+                "turn": self.calls,
+                "finish_reason": "tool_calls" if calls else "stop",
+                # The adapter does not surface the wire `finish_reason`; say the value is
+                # derived from the response shape instead of pretending it is upstream's.
+                "finish_reason_source": "derived_from_response_shape",
+                "content_chars": len(str(response.text or "")) if response is not None else 0,
+                "tool_calls": [name for name in calls if name],
+                "usage": usage,
+            }
+            tokens = self.trace.note_usage(usage)
+            if tokens is not None:
+                payload["input_tokens"], payload["output_tokens"] = tokens
+        self.trace.emit(
+            MODEL_RESPONSE,
+            payload,
+            block_id=self.subtask.id,
+            step=self.calls,
+            src_seq=request_seq,
+        )
+
+    def _call_model_once(
+        self, prompt: Sequence[Mapping[str, Any]], schemas: Sequence[Mapping[str, Any]], max_tokens: int
+    ) -> ModelResponse:
+        """The model call itself, including the structured-output capability probe.
+
+        Kept as its own method so the probe's shape (and its mutation anchor) is not
+        re-indented by the trace wrapper around it.
         """
-        prompt = self.prompt(state)
-        schemas = tool_schemas(self.toolset)
         if not self.wants_structured_output():
             response = self.client.complete(prompt, schemas, max_tokens)
         else:
@@ -3186,18 +3288,172 @@ class LoopIOImpl(LoopIO):
                 self.response_format.enabled = False
                 self.response_format.refused = True
                 response = self.client.complete(prompt, schemas, max_tokens)
-        # ★★ 记下"这一轮它在干活还是在答题"：下一轮要不要锁 schema 由它决定。
-        self.last_had_tool_calls = bool(getattr(response, "tool_calls", ()) or ())
         return response
 
+    def _complete(self, state: LoopState, max_tokens: int) -> ModelResponse:
+        """One model call, with capability negotiation around the answer schema.
+
+        ★ A service that does not understand ``response_format`` must not turn into
+        a hard failure: it is asked once, refused once, and then the layer is off for
+        the rest of the run. That is negotiation, not a retry policy -- the call is
+        only repeated when the failure *is* the capability answer.
+        """
+        prompt = self.prompt(state)
+        schemas = tool_schemas(self.toolset)
+        request_seq = self._note_model_request(prompt, schemas)
+        try:
+            response = self._call_model_once(prompt, schemas, max_tokens)
+        except BaseException as exc:  # 失败也要有 response 记录，再原样抛出
+            self._note_model_response(request_seq, None, exc)
+            raise
+        # ★★ 记下"这一轮它在干活还是在答题"：下一轮要不要锁 schema 由它决定。
+        self.last_had_tool_calls = bool(getattr(response, "tool_calls", ()) or ())
+        self._note_model_response(request_seq, response, None)
+        return response
+
+    def _target_exists(self, call: ToolCall) -> bool:
+        """Did the deliverable exist **before** this write? (``overwrote`` on the receipt.)"""
+        if self.workspace is None:
+            return False
+        path = call.arguments.get("path") if isinstance(call.arguments, Mapping) else None
+        try:
+            parts = relative_parts(str(path))
+        except (WorkspaceError, TypeError, ValueError):
+            return False
+        try:
+            return Path(self.workspace).joinpath(*parts).is_file()
+        except OSError:
+            return False
+
+    def _augment_write_receipt(self, call: ToolCall, result: ToolResult, existed: bool) -> ToolResult:
+        """``B3``: the model-facing receipt must confirm **where** the bytes landed.
+
+        The write tools already answer ``path`` / ``bytes`` / ``sha256``; this adds
+        ``path_abs`` / ``overwrote`` / a one-line human sentence at the single
+        tool-result door, so every receipt has the same shape. Doing it here (not in
+        ``BoundWorkspace.write``) keeps the workspace API's existing return shape for
+        its own callers while the model still gets the confirmed landing spot.
+        """
+        if not result.ok or self.workspace is None or call.name not in ("files.write", "files.patch"):
+            return result
+        try:
+            payload = json.loads(result.content)
+        except (json.JSONDecodeError, TypeError):
+            return result
+        if not isinstance(payload, dict) or "path" not in payload:
+            return result
+        try:
+            parts = relative_parts(str(payload.get("path") or ""))
+        except (WorkspaceError, TypeError, ValueError):
+            return result
+        path_abs = os.path.realpath(str(Path(self.workspace).joinpath(*parts)))
+        sha = str(payload.get("sha256") or "")
+        payload["path_abs"] = path_abs
+        payload["overwrote"] = bool(existed)
+        verb = "修改" if call.name == "files.patch" else "写入"
+        payload["message"] = (
+            f"已{verb} {path_abs}（{payload.get('bytes')} 字节，sha256 {sha[:8]}…）"
+        )
+        return replace(result, content=json.dumps(payload, ensure_ascii=False))
+
+    def _note_tool_call(self, call: ToolCall, step: int) -> int | None:
+        if self.trace is None:
+            return None
+        arguments = (
+            json.dumps(dict(call.arguments), ensure_ascii=False, default=str)
+            if isinstance(call.arguments, Mapping)
+            else str(call.raw_arguments or "")
+        )
+        stored, meta = clip_text(arguments)
+        return self.trace.emit(
+            TOOL_CALL,
+            {"call_id": call.call_id, "tool": call.name, "arguments": stored, **meta},
+            block_id=self.subtask.id,
+            step=step,
+        )
+
+    def _note_tool_result(
+        self,
+        call: ToolCall | None,
+        result: ToolResult,
+        step: int,
+        call_seq: int | None,
+    ) -> None:
+        if self.trace is None:
+            return
+        name = str(getattr(call, "name", "") or "")
+        stored, meta = clip_text(result.content)
+        exit_code: int | None = None
+        parsed: Any = None
+        try:
+            parsed = json.loads(result.content)
+        except (json.JSONDecodeError, TypeError):
+            parsed = None
+        if isinstance(parsed, Mapping) and isinstance(parsed.get("exit_code"), int):
+            exit_code = int(parsed["exit_code"])
+        self.trace.emit(
+            TOOL_RESULT,
+            {
+                "call_id": result.call_id,
+                "tool": name,
+                "ok": bool(result.ok),
+                "error_type": str(result.error_type or ""),
+                "exit_code": exit_code,
+                "content": stored,
+                "stdout": parsed.get("stdout") if isinstance(parsed, Mapping) else None,
+                "stderr": parsed.get("stderr") if isinstance(parsed, Mapping) else None,
+                **meta,
+            },
+            block_id=self.subtask.id,
+            step=step,
+            src_seq=call_seq,
+        )
+        if not result.ok or not isinstance(parsed, Mapping):
+            return
+        if name not in ("files.write", "files.patch"):
+            return
+        if not {"path", "path_abs", "bytes", "sha256", "overwrote"} <= set(parsed):
+            return
+        self.trace.emit(
+            ARTIFACT_WRITE,
+            {
+                "path": str(parsed.get("path")),
+                "path_abs": str(parsed.get("path_abs")),
+                "bytes": int(parsed.get("bytes") or 0),
+                "sha256": str(parsed.get("sha256")),
+                "overwrote": bool(parsed.get("overwrote")),
+                "tool": name,
+                "lines": parsed.get("lines"),
+            },
+            block_id=self.subtask.id,
+            step=step,
+            src_seq=call_seq,
+        )
+
     def execute(self, calls: tuple[ToolCall, ...]) -> tuple[ToolResult, ...]:
+        call_seqs: dict[str, int | None] = {}
+        existed: dict[str, bool] = {}
+        if self.trace is not None:
+            for call in calls:
+                self.tool_steps += 1
+                call_seqs[call.call_id] = self._note_tool_call(call, self.tool_steps)
+                if call.name in ("files.write", "files.patch"):
+                    existed[call.call_id] = self._target_exists(call)
         results = self.registry.execute(calls)
+        results = tuple(
+            # blame: fail-closed — 拿不到"写之前是否存在"就按不存在记（宁少宣称覆盖）
+            self._augment_write_receipt(call, result, existed.get(call.call_id, False))
+            for call, result in zip(calls, results)
+        )
         now = self.epoch()
+        base_step = self.tool_steps - len(calls)
         # ★★ 过程级信息交换的第一步：**每个工具结果都从这一个点过** ⇒ 就在这里记。
         #   与下面的 `tool_result` 事件同一个单点，不另开一条旁路。
         self._record_traces(calls, results, now)
-        for result in results:
-            name = _name_of(calls, result.call_id)
+        for offset, (call, result) in enumerate(zip(calls, results), 1):
+            name = call.name
+            step = base_step + offset
+            self._note_tool_result(call, result, step, call_seqs.get(call.call_id))
             # ★ "recovered" means this tool failed earlier in this block and has
             #   now succeeded -- counting a retried win as a first-try win is
             #   exactly the pollution tool_metrics splits out.
@@ -3335,7 +3591,38 @@ class LoopIOImpl(LoopIO):
         # ★ read-before-produce 不在这里判 —— 它在 `produce` 里、**排在格式检查之前**
         #   （见那里的注记：门说什么模型就修什么，位置的先后就是反馈的先后）。
         #   这里只保留 `_must_read_sources` 供 `produce` 使用，避免同一条规则两处实现漂移。
-        return self.judge.verify(candidate)
+        verdict = self.judge.verify(candidate)
+        self._note_verify_report(verdict)
+        return verdict
+
+    def _note_verify_report(self, verdict: GateVerdict) -> None:
+        """``verify/report``: 判据说了哪几条、每条 ok 与否、它自己的原话。"""
+        if self.trace is None:
+            return
+        violations = tuple(getattr(verdict, "violations", ()) or ())
+        status = str(getattr(verdict, "status", "") or "")
+        if not violations:
+            self.trace.emit(
+                VERIFY_REPORT,
+                {
+                    "assertion_id": "gate",
+                    "ok": status == "passed",
+                    "detail": f"status={status} scope={getattr(verdict, 'scope', '')}",
+                },
+                block_id=self.subtask.id,
+                step=self.calls,
+            )
+            return
+        for violation in violations:
+            text = str(violation)
+            assertion_id = text.split(":", 1)[0].strip() if ":" in text else "gate"
+            stored, meta = clip_text(text)
+            self.trace.emit(
+                VERIFY_REPORT,
+                {"assertion_id": assertion_id, "ok": False, "detail": stored, **meta},
+                block_id=self.subtask.id,
+                step=self.calls,
+            )
 
     def _must_read_sources(self) -> bool:
         """这一块【只有来源一条取数路】吗（见 `produce` 里 read-before-produce 的注记）。

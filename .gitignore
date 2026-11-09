@@ -61,3 +61,6 @@ result.csv
 
 # 例子跑出来的产物（跑题时生成，不入库）
 examples/_run/
+
+# 现场记录层：每次 run 的 .bb6/trace 落在 workspace 里，不是产物、不入库
+.bb6/

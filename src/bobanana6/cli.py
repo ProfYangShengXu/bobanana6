@@ -140,10 +140,16 @@ def build_ontology_port(args: argparse.Namespace, client: LLMClient) -> Ontology
 def build_app(args: argparse.Namespace, *, env: Mapping[str, str] | None = None) -> App:
     """Wire every piece. The only function in the project that constructs implementations."""
     source_env = os.environ if env is None else env
-    document = parse_contract_file(args.task)
+    # ★ B1: 契约里的绝对交付物路径要按 workspace 归一，所以 workspace 必须在解析**之前**
+    #   就定下来。绝对路径不在 workspace 前缀内 ⇒ 解析期具名拒（不猜相对路径）。
+    workspace = Path(args.workspace) if getattr(args, "workspace", "") else None
+    document = parse_contract_file(args.task, workspace=workspace)
     contract = document.contract
 
     client = build_client(args, source_env)
+    model_name = str(getattr(getattr(client, "settings", None), "model", "") or "")
+    if not model_name:
+        model_name = "offline" if (args.offline or args.offline_script) else "unknown"
     ontology_port = build_ontology_port(args, client)
 
     store = SnapshotStore(root=Path(args.snapshots))
@@ -191,7 +197,6 @@ def build_app(args: argparse.Namespace, *, env: Mapping[str, str] | None = None)
     event_log = EventLog()
     # ★ One limiter, shared by the block's model call and the summarizer callback.
     gate = RuntimeGate(GateConfig(max_concurrent=1, default_timeout=0.0))
-    workspace = Path(args.workspace) if getattr(args, "workspace", "") else None
     # ★ `#43`: 继承守卫的观测目录（只落盘、不改判定）；不给 = 不观测。
     observe_dir = Path(args.observe_dir) if getattr(args, "observe_dir", "") else None
     content_checks = document.content_checks.invariants
@@ -286,6 +291,9 @@ def build_app(args: argparse.Namespace, *, env: Mapping[str, str] | None = None)
         event_log=event_log,
         workspace=workspace,
         report_dir=Path(args.out),
+        # ★ 现场记录层（run/start 的 model 与契约文件 sha256）—— 装配点填，别的层不读 env。
+        model_name=model_name,
+        contract_path=str(args.task),
         # ★ §6.8 的能力匹配：两个档位，各自只声明它真正提供的能力。
         #   多给一分能力就是 capability_over —— 那是成本信号，会拒绝装配。
         worker_pool=(

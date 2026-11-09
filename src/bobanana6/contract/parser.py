@@ -18,6 +18,7 @@ Two fields are load-bearing and are refused here rather than later:
 from __future__ import annotations
 
 import codecs
+import os
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -196,6 +197,103 @@ class ContractDocument:
 
 def _fail(source: str, path: str, message: str, rule: str) -> None:
     raise ContractParseError(f"{source}:{path}: {message} (rule: {rule})")
+
+
+def _is_absolute_path(text: str) -> bool:
+    return text.startswith("/") or (len(text) > 1 and text[1] == ":")
+
+
+def _normalize_declared_path(
+    raw: str,
+    workspace: str | Path | None,
+    *,
+    source: str,
+    path: str,
+) -> str:
+    """One declared output path -> the single accepted form: workspace-relative.
+
+    ★ 缺陷 A 的修法（`bb6-现场记录-与工具修复-v1.md` B1）：契约的 deliverable /
+    output 若是**绝对路径且以 workspace 为前缀**，规范化为相对路径；不在前缀内
+    一律报错（不许猜）。brief 里从此只有一种说法，模型不用在两种写法之间试。
+
+    ★ 不做字符串前缀判断：那会把 ``/app2/x`` 当成 ``/app`` 里面的路径。按路径段
+    比较（``/app/`` 前缀），与 ``services/workspace.py::relative_parts`` 的归一规则一致。
+    """
+    text = str(raw).strip().replace("\\", "/")
+    if not text:
+        _fail(source, path, "the declared path is empty", "path")
+    if not _is_absolute_path(text):
+        parts = tuple(part for part in text.split("/") if part not in ("", "."))
+        if not parts:
+            _fail(source, path, f"{raw!r} names the workspace root, not a file", "path")
+        if any(part == ".." for part in parts):
+            _fail(source, path, f"{raw!r} escapes the workspace", "path")
+        return "/".join(parts)
+    if workspace is None or not str(workspace).strip():
+        _fail(
+            source,
+            path,
+            f"{raw!r} is absolute, but no workspace was declared; "
+            "only a workspace-relative path can be accepted",
+            "path",
+        )
+    workspace_text = os.path.normpath(str(workspace)).replace("\\", "/").rstrip("/")
+    candidate = os.path.normpath(text).replace("\\", "/")
+    if workspace_text and candidate == workspace_text:
+        _fail(source, path, f"{raw!r} names the workspace root, not a file", "path")
+    prefix = f"{workspace_text}/" if workspace_text else "/"
+    if not candidate.startswith(prefix):
+        _fail(
+            source,
+            path,
+            f"{raw!r} is absolute and not under the workspace {workspace_text!r}; "
+            "refusing to guess a relative path",
+            "path",
+        )
+    relative = candidate[len(prefix) :]
+    parts = tuple(part for part in relative.split("/") if part not in ("", "."))
+    if not parts or any(part == ".." for part in parts):
+        _fail(source, path, f"{raw!r} is not a legal workspace-relative file path", "path")
+    return "/".join(parts)
+
+
+def _normalize_deliverable_names(
+    data: Mapping[str, Any],
+    workspace: str | Path | None,
+    source: str,
+) -> dict[str, str]:
+    """Relativise every declared deliverable name in place; return ``{original: normalized}``.
+
+    The rename map is what lets dependent fields (``depends_on`` / constraint
+    ``target`` / ``coverage.deliverable``) point at the same normalized name instead
+    of silently becoming orphans.
+    """
+    raw_items = data.get("deliverables")
+    if not isinstance(raw_items, Sequence) or isinstance(raw_items, (str, bytes)):
+        return {}
+    renames: dict[str, str] = {}
+    for index, item in enumerate(raw_items):
+        if not isinstance(item, Mapping):
+            continue
+        name = item.get("name")
+        if isinstance(name, str) and name:
+            renames[name] = _normalize_declared_path(
+                name, workspace, source=source, path=f"$.deliverables[{index}].name"
+            )
+    if not renames:
+        return {}
+    for index, item in enumerate(raw_items):
+        if not isinstance(item, Mapping):
+            continue
+        name = item.get("name")
+        if isinstance(name, str) and name in renames:
+            item["name"] = renames[name]  # type: ignore[index]
+        depends_on = item.get("depends_on")
+        if isinstance(depends_on, Sequence) and not isinstance(depends_on, (str, bytes)):
+            item["depends_on"] = [  # type: ignore[index]
+                renames.get(str(entry), str(entry)) for entry in depends_on
+            ]
+    return renames
 
 
 def _load(text: str, source: str) -> Mapping[str, Any]:
@@ -438,7 +536,13 @@ def _sources(data: Mapping[str, Any], source: str) -> tuple[SourceRef, ...]:
     return tuple(sources)
 
 
-def _constraints(raw_items: Any, *, source: str, group: str) -> tuple[Constraint, ...]:
+def _constraints(
+    raw_items: Any,
+    *,
+    source: str,
+    group: str,
+    renames: Mapping[str, str] | None = None,  # blame: whitelist — 缺省即"没有改名表"，target 原样
+) -> tuple[Constraint, ...]:
     if raw_items is None:
         return ()
     if not isinstance(raw_items, Sequence) or isinstance(raw_items, (str, bytes)):
@@ -463,8 +567,16 @@ def _constraints(raw_items: Any, *, source: str, group: str) -> tuple[Constraint
         if not isinstance(spec, Mapping):
             _fail(source, f"{path}.spec", "spec must be a mapping", "type")
         try:
+            target = str(raw["target"])
             constraints.append(
-                Constraint(id=raw["id"], kind=raw["kind"], target=raw["target"], spec=dict(spec), rationale=raw["rationale"])
+                Constraint(
+                    id=raw["id"],
+                    kind=raw["kind"],
+                    # ★ B1: a target that named a renamed deliverable follows the rename.
+                    target=(renames or {}).get(target, target),
+                    spec=dict(spec),
+                    rationale=raw["rationale"],
+                )
             )
         except ValueError as exc:
             _fail(source, path, str(exc), "constraint")
@@ -516,9 +628,24 @@ def _limits(data: Mapping[str, Any], source: str) -> Limits:
         _fail(source, "$.limits", str(exc), "limits")
 
 
-def parse_contract(text: str, *, source: str = "<string>") -> ContractDocument:
-    """Parse a contract document. Pure: no I/O beyond what the caller passes in."""
+def parse_contract(
+    text: str,
+    *,
+    source: str = "<string>",
+    workspace: str | Path | None = None,  # blame: fail-closed — 没有 workspace 就拒绝绝对交付物（不猜）
+) -> ContractDocument:
+    """Parse a contract document. Pure: no I/O beyond what the caller passes in.
+
+    ``workspace`` is only needed to relativise an **absolute** declared deliverable
+    name (``bb6-现场记录-与工具修复-v1.md`` B1). Without it such a contract is
+    refused by name -- guessing what an absolute path was relative to is exactly the
+    ambiguity that made the model try both forms.
+    """
     data = _load(text, source)
+    # ★ B1: 交付物名的规范形状只有一种 —— 工作区相对路径。绝对路径若在 workspace
+    #   前缀内就剥成相对；不在前缀内报错。依赖字段（depends_on / target / coverage）
+    #   用同一张改名表跟上，否则规范化会亲手制造 orphan。
+    deliverable_renames = _normalize_deliverable_names(data, workspace, source)
     if not isinstance(data.get("task_id"), str) or not data["task_id"]:
         _fail(source, "$.task_id", "task_id must be a non-empty string", "required")
     if not isinstance(data.get("goal"), str) or not data["goal"]:
@@ -569,8 +696,12 @@ def parse_contract(text: str, *, source: str = "<string>") -> ContractDocument:
         contract=contract,
         version=version,
         statement=statement,
-        hard=_constraints(constraints.get("hard"), source=source, group="hard"),
-        soft=_constraints(constraints.get("soft"), source=source, group="soft"),
+        hard=_constraints(
+            constraints.get("hard"), source=source, group="hard", renames=deliverable_renames
+        ),
+        soft=_constraints(
+            constraints.get("soft"), source=source, group="soft", renames=deliverable_renames
+        ),
         blind=_blind(data, source),
         unmapped=_unmapped(data, source),
         limits=_limits(data, source),
@@ -580,6 +711,7 @@ def parse_contract(text: str, *, source: str = "<string>") -> ContractDocument:
             source,
             declared_sources=frozenset(item.ref for item in sources),
             deliverable_names=frozenset(item.name for item in deliverables),
+            deliverable_renames=deliverable_renames,
         ),
     )
 
@@ -599,6 +731,7 @@ def _coverage_entry(
     declared_sources: frozenset[str],
     deliverable_names: frozenset[str],
     default_deliverable: str,
+    deliverable_renames: Mapping[str, str] | None = None,  # blame: whitelist — 缺省即"没有改名表"，值原样
 ) -> CoverageSpec:
     """One `coverage` entry. Every failure is named `coverage_malformed`, never defaulted."""
     if not isinstance(raw, Mapping):
@@ -621,6 +754,7 @@ def _coverage_entry(
             "coverage_malformed",
         )
     deliverable = deliverable.strip()
+    deliverable = (deliverable_renames or {}).get(deliverable, deliverable)
     if deliverable not in deliverable_names:
         _fail(
             source,
@@ -708,6 +842,7 @@ def _coverage(
     *,
     declared_sources: frozenset[str],
     deliverable_names: frozenset[str],
+    deliverable_renames: Mapping[str, str] | None = None,  # blame: whitelist — 缺省即"没有改名表"，值原样
 ) -> tuple[CoverageSpec, ...]:
     """解析 `coverage` 段。**不声明 = 不跑预扫描**，返回值就是空元组。
 
@@ -773,6 +908,7 @@ def _coverage(
                 declared_sources=declared_sources,
                 deliverable_names=deliverable_names,
                 default_deliverable=default_deliverable,
+                deliverable_renames=deliverable_renames,
             )
         )
     seen: dict[str, str] = {}
@@ -949,13 +1085,17 @@ def _content_checks(data: Mapping[str, Any], source: str) -> ContentChecks:
     )
 
 
-def parse_contract_file(path: str | Path) -> ContractDocument:
+def parse_contract_file(
+    path: str | Path,
+    *,
+    workspace: str | Path | None = None,  # blame: fail-closed — 没有 workspace 就拒绝绝对交付物（不猜）
+) -> ContractDocument:
     file = Path(path)
     try:
         text = file.read_text(encoding="utf-8")
     except OSError as exc:
         raise ContractParseError(f"{file}: cannot read the contract file: {exc}") from exc
-    return parse_contract(text, source=str(file))
+    return parse_contract(text, source=str(file), workspace=workspace)
 
 
 def compile_bundle(document: ContractDocument, plan: SplitPlan) -> ConstraintBundle:

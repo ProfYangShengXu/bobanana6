@@ -530,6 +530,9 @@ class WorkerLoop:
         tool_output: ToolOutputPolicy | None = None,  # blame: fail-closed — 省略即用出厂策略（4000/800/800）；生产装配点显式从 env 读
         spill_tool_output: Callable[[str, str], str] | None = None,  # blame: fail-open — 省略即"没有落盘点 ⇒ 不换页"，把全文交给模型（数据不丢、上下文可能变大）
         escalation: EscalationPort | None = None,  # blame: fail-closed — 省略即"没有外部出口"⇒ 退化成原来的降级（既有读数一字不变）
+        #: ★★ 现场记录层（duck-typed：``emit(type, payload, block_id=…, step=…, src_seq=…)``）。
+        #: ``agentloop/`` 不认识 ``services/`` —— 这里只拿一个协议形状，由装配点注入。
+        trace: Any = None,  # blame: fail-closed — 省略即"不记现场"，不会把记录写到别处假装有
     ) -> None:
         self._io = io
         self._config = config or LoopConfig()
@@ -563,6 +566,9 @@ class WorkerLoop:
         #   ★ 计数放在实例上：一个 `WorkerLoop` 只驱动一个块（`runtime.py` 每块新建一个）。
         self._escalation = escalation
         self._escalations = 0
+        # ★ 现场记录层（可选）。``agentloop/`` 只按 duck-typed 的 ``emit`` 调用它；
+        #   依赖方向不变（不 import services）。
+        self._trace = trace
 
     @property
     def config(self) -> LoopConfig:
@@ -727,6 +733,15 @@ class WorkerLoop:
             compactions=turn.state.compactions + 1,
             compaction_failures=0,
         )
+        # ★ 压缩真的发生了（committed + 有丢弃）⇒ 必须留一条 prune（丢几条、为什么）。
+        self._note_prune(
+            turn,
+            dropped_messages=len(result.dropped),
+            reason="compaction: context over the compression threshold",
+            tokens_before=result.tokens_before,
+            tokens_after=result.tokens_after,
+            retained_messages=len(result.retained),
+        )
         return PhaseResult.cont("compressed")
 
     def _assemble(self, turn: _Turn) -> PhaseResult:
@@ -863,6 +878,43 @@ class WorkerLoop:
             return PhaseResult.stop("restart_cap")
         return PhaseResult.fallthrough()
 
+    def _note_prune(  # blame: whitelist — 可选字段缺省即不写进 payload，不影响判定
+        self,
+        turn: _Turn,
+        *,
+        dropped_messages: int,
+        reason: str,
+        tokens_before: int | None = None,
+        tokens_after: int | None = None,
+        dropped_chars: int | None = None,
+        retained_messages: int | None = None,
+    ) -> None:
+        """``prune``: **上下文被改**的时候写一条（丢了几条、为什么）。
+
+        ★ 这条事件回答的是"上下文是在哪一步被谁改的"。没有它，压缩发生过也看不出来
+          —— ``check_trace.py`` 会拿 ``model/request.messages`` 的下降反查它。
+        """
+        if self._trace is None:
+            return
+        payload: dict[str, Any] = {
+            "dropped_messages": int(dropped_messages),
+            "reason": str(reason),
+        }
+        if tokens_before is not None:
+            payload["tokens_before"] = int(tokens_before)
+        if tokens_after is not None:
+            payload["tokens_after"] = int(tokens_after)
+        if dropped_chars is not None:
+            payload["dropped_chars"] = int(dropped_chars)
+        if retained_messages is not None:
+            payload["retained_messages"] = int(retained_messages)
+        self._trace.emit(
+            "prune",
+            payload,
+            block_id=turn.worker_id,
+            step=int(turn.state.turn),
+        )
+
     def _page_tool_result(self, turn: _Turn, result: ToolResult, tool: str) -> str:
         """★ The single door: cap one tool result on its way into the transcript.
 
@@ -930,16 +982,24 @@ class WorkerLoop:
         ``truncate`` was in the vocabulary with no producer; this is its producer.
         A failed spill is recorded too (``ok=False``) instead of staying silent.
         """
-        if self._log is None:
-            return
-        self._log.record(
-            kind="truncate",
-            task_id=turn.task_id,
-            worker_id=turn.worker_id,
-            at=float(turn.state.turn),
-            ok=ok,
-            detail={"tool": tool, **detail},
-        )
+        if self._log is not None:
+            self._log.record(
+                kind="truncate",
+                task_id=turn.task_id,
+                worker_id=turn.worker_id,
+                at=float(turn.state.turn),
+                ok=ok,
+                detail={"tool": tool, **detail},
+            )
+        if ok:
+            # ★ 换页也是"上下文被改"：模型看到的是头+尾，中间被省略了。留一条 prune，
+            #   与压缩用同一格（`reason` 区分是哪一种改动）。
+            self._note_prune(
+                turn,
+                dropped_messages=0,
+                reason=f"tool output paged ({tool or 'tool'})",
+                dropped_chars=int(detail.get("omitted_chars") or 0),
+            )
 
     def _tool_round(self, turn: _Turn) -> PhaseResult:
         proposal = turn.proposal

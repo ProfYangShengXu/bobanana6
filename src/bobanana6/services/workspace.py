@@ -28,6 +28,7 @@ import json
 import os
 import signal
 import subprocess
+import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from itertools import count, pairwise
@@ -48,6 +49,7 @@ __all__ = [
     "WriteOutsideRegion",
     "may_write",
     "relative_parts",
+    "shell_write_targets",
 ]
 
 
@@ -89,7 +91,7 @@ _SHELL_OUTPUT_RUN = f"{os.getpid()}-{os.urandom(3).hex()}"
 _TOOL_OUTPUT_SEQ = count(1)
 #: 扫描工作区时忽略的目录名：编译/测试缓存的副产品不是产物，也不是越权写。
 IGNORED_PARTS = frozenset(
-    {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".git", SHELL_OUTPUT_DIR}
+    {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".git", SHELL_OUTPUT_DIR, ".bb6"}
 )
 IGNORED_SUFFIXES = (".pyc", ".pyo")
 
@@ -165,6 +167,160 @@ def may_write(path: str, write_region: tuple[str, ...], frozen_paths: tuple[str,
     if frozen_paths is None:
         return False
     return normalized not in {_normalized(name) for name in frozen_paths}
+
+
+# --------------------------------------------------------------------------- #
+# shell 重定向目标：哪条命令在往哪个文件写
+# --------------------------------------------------------------------------- #
+#: 一个字符序列词法化的结果：``("word"|"redir"|"op"|"newline", 原文, 起, 止)``。
+#: 不是完整 shell 语法（也不需要）：只回答"这条命令把输出重定向到了哪个文件"。
+_SHELL_WORD_STOP = frozenset(" \t\n|;&<>")
+
+
+def _shell_tokens(command: str) -> list[tuple[str, str, int, int]]:
+    tokens: list[tuple[str, str, int, int]] = []
+    index = 0
+    length = len(command)
+    while index < length:
+        char = command[index]
+        if char in " \t":
+            index += 1
+            continue
+        if char == "\n":
+            tokens.append(("newline", "\n", index, index + 1))
+            index += 1
+            continue
+        if char in "|;&":
+            start = index
+            while index < length and command[index] in "|;&":
+                index += 1
+            tokens.append(("op", command[start:index], start, index))
+            continue
+        if char in "<>":
+            start = index
+            while index < length and command[index] in "<>&":
+                index += 1
+            # `>|`（noclobber 覆盖写）是一个重定向符，不是 `>` + 管道。
+            if command[start:index] == ">" and index < length and command[index] == "|":
+                index += 1
+            tokens.append(("redir", command[start:index], start, index))
+            continue
+        start = index
+        buffer: list[str] = []
+        while index < length and command[index] not in _SHELL_WORD_STOP:
+            char = command[index]
+            if char in "'\"":
+                quote = char
+                index += 1
+                while index < length and command[index] != quote:
+                    if command[index] == "\\" and quote == '"' and index + 1 < length:
+                        index += 1
+                    buffer.append(command[index])
+                    index += 1
+                index += 1  # closing quote (or end of text)
+                continue
+            if char == "\\" and index + 1 < length:
+                buffer.append(command[index + 1])
+                index += 2
+                continue
+            buffer.append(char)
+            index += 1
+        tokens.append(("word", "".join(buffer), start, index))
+    return tokens
+
+
+def shell_write_targets(command: str) -> tuple[str, ...]:
+    """The file paths a shell command writes to via redirection or ``tee``.
+
+    ★ 保守子集，照 POSIX §2.7 的语义（`shlex` 没有重定向概念，不能用）：
+
+    * 认 ``>`` / ``>>`` / ``>|`` / ``&>`` / ``&>>`` / ``N>`` / ``N>>`` 后面的词，
+      以及 ``tee [-a] FILE...`` 的文件参数；
+    * ``2>&1`` / ``>&2`` 是 **fd 复制，不是路径**，跳过；``<`` / ``<<`` 是输入；
+    * ``>file`` 不写空格也认；带引号的目标去掉引号；
+    * ``<<DELIM`` 的**正文不参与解析**（否则正文里的 ``>`` 会假阳性）；
+    * 词里含 ``$`` / 反引号时目标不可静态确定 —— 原样返回只会匹配不上，不会被误当成交付物。
+
+    这不是"判断命令安不安全"，只回答"它有没有把某个已知路径当输出目标"。
+    """
+    if not isinstance(command, str) or not command.strip():
+        return ()
+    tokens = _shell_tokens(command)
+    targets: list[str] = []
+    pending_heredocs: list[tuple[str, bool]] = []
+    index = 0
+    while index < len(tokens):
+        kind, text, _start, end = tokens[index]
+        if kind == "newline":
+            # Skip the body of every heredoc introduced before this newline.
+            position = end
+            for delimiter, strip_tabs in pending_heredocs:
+                while position <= len(command):
+                    newline = command.find("\n", position)
+                    line = command[position : newline if newline != -1 else len(command)]
+                    position = len(command) + 1 if newline == -1 else newline + 1
+                    probe = line.lstrip("\t") if strip_tabs else line
+                    if probe == delimiter or newline == -1:
+                        break
+            pending_heredocs = []
+            while index < len(tokens) and tokens[index][2] < position:
+                index += 1
+            continue
+        if kind == "redir":
+            following = tokens[index + 1] if index + 1 < len(tokens) else None
+            if text in ("<<", "<<-"):
+                if following is not None and following[0] == "word":
+                    pending_heredocs.append((following[1], text == "<<-"))
+                    index += 2
+                    continue
+                index += 1
+                continue
+            if text.startswith("<"):  # input redirection / here-string
+                index += 1
+                continue
+            if text not in ("&>", "&>>") and "&" in text:
+                index += 1  # fd duplication (`>&2`), not a path
+                continue
+            # `2>file`: the adjacent all-digit word is an fd number, not a target.
+            if following is not None and following[0] == "word":
+                targets.append(following[1])
+                index += 2
+                continue
+            index += 1
+            continue
+        if kind == "word" and text == "tee":
+            scan = index + 1
+            while scan < len(tokens) and tokens[scan][0] == "word":
+                word = tokens[scan][1]
+                if word.startswith("-") and word != "-":
+                    scan += 1
+                    continue
+                targets.append(word)
+                scan += 1
+            index = scan
+            continue
+        index += 1
+    return tuple(targets)
+
+
+def _workspace_relative_target(target: str, root: Path | None) -> str | None:
+    """A redirect target as a workspace-relative path (``None`` = not statically known)."""
+    text = str(target).strip().replace("\\", "/")
+    if not text:
+        return None
+    if text.startswith("/") or (len(text) > 1 and text[1] == ":"):
+        if root is None:
+            return None
+        root_text = os.path.normpath(str(Path(root).resolve())).replace("\\", "/").rstrip("/")
+        candidate = os.path.normpath(text).replace("\\", "/")
+        prefix = f"{root_text}/" if root_text else "/"
+        if not candidate.startswith(prefix):
+            return None
+        text = candidate[len(prefix) :]
+    parts = tuple(part for part in text.split("/") if part not in ("", "."))
+    if not parts or any(part == ".." for part in parts):
+        return None
+    return "/".join(parts)
 
 
 @dataclass
@@ -268,6 +424,12 @@ class BoundWorkspace:
     reject_redundant_prefix: bool = True  # blame: fail-closed — 省略即护栏生效（拦下"多一层目录名"的路径），方向保守
     #: Long-lived helpers owned by this block (background jobs).
     _background: list[subprocess.Popen[bytes]] = field(default_factory=list)
+    #: ★★ 交付物路径（整题所有块的交付物，工作区相对）。`shell.run` 检测到
+    #: 对它们的重定向 / heredoc / `tee` ⇒ **拒绝执行**，回执要求改用 `files.write`。
+    #: 缺陷 B 的修法：两条写路径并存时，回执不确认落点，模型只能 pwd/ls/cat 反查。
+    #: 非交付物路径的重定向照常放行（编译产物、临时文件不能一刀切）。
+    #: 空元组 = 调用方没有声明交付物 ⇒ 不做这道检查（既有夹具逐字不变）。
+    deliverable_paths: tuple[str, ...] = ()  # blame: fail-closed — 省略即"不知道哪些是交付物"⇒ 不拦，但生产装配点总会显式传入
     #: 完整输出落盘失败过几次（**如实报**，不假装存了；见硬边界⑦：落盘是辅助不是前置门）。
     _shell_spill_failures: list[str] = field(default_factory=list)  # blame: whitelist — 只是"失败过什么"的证据清单，缺省空 = 没失败过
 
@@ -356,6 +518,25 @@ class BoundWorkspace:
     def _note(self) -> None:
         if self.ledger is not None:
             self.ledger.note_use()
+
+    def _deliverable_write_targets(self, command: str) -> tuple[str, ...]:
+        """重定向/heredoc/``tee`` 指向本块交付物的路径（空 = 可以执行）。
+
+        ★ 缺陷 B：两条写路径（`files.write` 与 shell 重定向）并存时，回执都不确认
+        落点，模型就反复 `pwd`/`ls`/`cat` 反查。这里把"写交付物"收敛到一条路；
+        非交付物路径的重定向**照常放行**（编译产物、临时文件不能一刀切）。
+        """
+        if not self.deliverable_paths:
+            return ()
+        allowed = {_normalized(name) for name in self.deliverable_paths if str(name)}
+        if not allowed:
+            return ()
+        hits: list[str] = []
+        for target in shell_write_targets(command):
+            relative = _workspace_relative_target(target, self.root)
+            if relative is not None and relative in allowed and relative not in hits:
+                hits.append(relative)
+        return tuple(hits)
 
     # -- the tool surface --------------------------------------------------- #
 
@@ -626,6 +807,17 @@ class BoundWorkspace:
         """
         if not isinstance(command, str) or not command.strip():
             raise WorkspaceError("command must be a non-empty string")
+        # ★ 缺陷 B（B2）：写交付物只留一条路。拒在 `_note` / `_require_root` 之前 ——
+        #   "拒就是拒"，工作区一个字节都不碰，也留得下一条可查的拒绝（registry 把它
+        #   变成 ok=False 的 tool/result，事件流里 `error_type` 就是这件事的落点）。
+        blocked = self._deliverable_write_targets(command)
+        if blocked:
+            raise WorkspaceError(
+                f"shell.run refused: the command redirects into deliverable {blocked[0]!r}. "
+                "Write the deliverable with files.write (that receipt gives you path_abs, bytes "
+                "and sha256), then run commands on non-deliverable files only. "
+                f"(refused targets: {list(blocked)!r})"
+            )
         if expect and background:
             raise WorkspaceError(
                 "expect cannot be used with background=true: a background job returns no output to assert on"
@@ -890,6 +1082,40 @@ def _full_shell_output(stdout: str, stderr: str) -> str:
     return f"{stdout}{SHELL_OUTPUT_STDERR_DIVIDER}{stderr}"
 
 
+#: 发完 SIGKILL 后等整组**真的**不再有活进程的上限（秒）。SIGKILL 是投递即返回：
+#: 不等这一下，调用方可能在孙进程还在 ``R``/``S`` 的那几毫秒里就去看 /proc —— 那不是
+#: "收尸失败"，只是"还没死透"。只等组内成员；`setsid` 逃出组的后代**不**在此范围。
+_KILL_GROUP_WAIT_S = 2.0
+
+
+def _live_process_group_members(pgid: int) -> list[int]:
+    """``pgid`` 里还在运行（不是僵尸）的 PID；拿不到 /proc 时返回空表（不阻塞）。
+
+    读 ``/proc/<pid>/stat`` 的 ``state`` 与 ``pgrp`` 两格。逗号在 comm 里也可能出现，
+    所以从最后一个 ``)`` 之后切 —— 与进程名内容无关。
+    """
+    try:
+        entries = os.listdir("/proc")
+    except OSError:
+        return []
+    live: list[int] = []
+    for entry in entries:
+        if not entry.isdigit():
+            continue
+        try:
+            raw = Path("/proc", entry, "stat").read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        try:
+            fields = raw.rsplit(")", 1)[1].split()
+            state, group = fields[0], int(fields[2])
+        except (IndexError, ValueError):
+            continue
+        if group == pgid and state not in ("Z", "X"):
+            live.append(int(entry))
+    return live
+
+
 def _kill_tree(process: subprocess.Popen[str]) -> None:
     """超时收**整棵进程树**（照 flash `_kill_tree` 的形）。
 
@@ -897,16 +1123,31 @@ def _kill_tree(process: subprocess.Popen[str]) -> None:
     它的孙进程。进程组已经不在了（`ProcessLookupError`）或没权限（`PermissionError`）时，
     退回杀单进程；两次都落空也只是"它已经没了"，绝不能因此盖掉 TimeoutExpired。
     `os.killpg` 在 Windows 上不存在（`AttributeError`），同样走退回路径。
+
+    ★ ``killpg`` 只保证信号**投递**，不保证组内成员已经死透；这里再等一个有界的
+    短窗口（组内没有非僵尸成员）。否则超时的调用方会读到"孙进程还在跑"的中间态 ——
+    判据（``test_execution_constraint``）与真实收尸都要求"返回即已收尾"。
     """
     try:
-        os.killpg(os.getpgid(process.pid), signal.SIGKILL)
-        return
+        pgid = os.getpgid(process.pid)
     except (OSError, AttributeError):
-        pass
-    try:
-        process.kill()
-    except OSError:
-        pass
+        pgid = None
+    if pgid is not None:
+        try:
+            os.killpg(pgid, signal.SIGKILL)
+        except (OSError, AttributeError):
+            pgid = None
+    if pgid is None:
+        try:
+            process.kill()
+        except OSError:
+            pass
+        return
+    deadline = time.monotonic() + _KILL_GROUP_WAIT_S
+    while time.monotonic() < deadline:
+        if not _live_process_group_members(pgid):
+            return
+        time.sleep(0.002)
 
 
 def _reap(process: subprocess.Popen[str]) -> None:

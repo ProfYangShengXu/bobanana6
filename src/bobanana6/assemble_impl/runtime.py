@@ -337,6 +337,9 @@ class BlockRuntime:
     #: 每个块都往同一份里写，下游按【上游闭包】从同一份里读。runner 持有它，
     #: 块跑完时把它落进 git-backed 痕迹仓库（与产物同一个 commit）。
     traces: TraceStore = field(default_factory=TraceStore)  # blame: fail-closed — 省略即给一份**空**的过程记录（没有可检索内容），不会凭空造
+    #: ★★ 现场记录层（`services/trace_record.py`）。``None`` = 这个部署没有工作区
+    #: （或显式关掉）—— 那就没有 ``<workspace>/.bb6/trace``，如实不记。
+    trace: Any = None  # blame: fail-closed — 省略即"不记现场"，不会把记录写到别处假装有
 
     # -- the port ---------------------------------------------------------- #
 
@@ -380,7 +383,13 @@ class BlockRuntime:
         )
         ledger = WorkspaceLedger(root=self.workspace, region=region)
         workspace = BoundWorkspace(
-            root=self.workspace, write_region=region, frozen_paths=frozen, ledger=ledger
+            root=self.workspace,
+            write_region=region,
+            frozen_paths=frozen,
+            ledger=ledger,
+            # ★ B2: 写交付物只走 `files.write`。`shell.run` 一旦把输出重定向到
+            #   这些路径就**拒绝执行**，回执指向 files.write（非交付物照常放行）。
+            deliverable_paths=tuple(deliverable.name for deliverable in self.contract.deliverables),
         )
         tools = replace(tools, workspace=workspace)
         # ★★ 过程级信息交换（ARTEX 机制 ②）：把【上游闭包】内的过程检索交给这个块。
@@ -427,6 +436,8 @@ class BlockRuntime:
             dag_subtasks=dag_subtasks,
             # ★ 同一个单点（`LoopIOImpl.execute`）既写 `tool_result` 事件，也写过程记录。
             traces=self.traces,
+            # ★★ 现场记录层：模型请求/工具调用/落盘/判定都从 `LoopIOImpl` 的单点记。
+            trace=self.trace,
         )
         loop = WorkerLoop(
             io,
@@ -461,6 +472,8 @@ class BlockRuntime:
             #   不读 env、不碰磁盘、不认识 `services/`（依赖方向不反）。
             tool_output=ToolOutputPolicy.from_env(),
             spill_tool_output=workspace.spill_tool_output,
+            # ★★ 压缩/裁剪也留痕（`prune`）：上下文什么时候被改、丢了几条、为什么。
+            trace=self.trace,
         )
         try:
             result = loop.run(task_id=self.contract.task_id, worker_id=subtask.id, messages=(), route_key=subtask.axis)

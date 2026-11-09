@@ -22,10 +22,13 @@ Nothing in this module decides whether a block is good -- it calls
 
 from __future__ import annotations
 
+import contextlib
 import csv
 import hashlib
 import json
+import os
 import subprocess
+import time
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field, replace
@@ -96,6 +99,14 @@ from ..services import (
 from ..services.artifacts import ArtifactStore, BlockRecord
 from ..services.ci import invariant_findings, truncation_findings
 from ..services.textops import split_lines
+from ..services.trace_record import (
+    BLOCK_END,
+    BLOCK_START,
+    RUN_END,
+    RUN_START,
+    VERIFY_REPORT,
+    TraceRecord,
+)
 from ..services.traces import TraceStore
 from ..sources import (
     SnapshotStore,
@@ -299,10 +310,171 @@ class Runner:
     checklists: dict[str, tuple[str, ...]] = field(default_factory=dict)  # blame: fail-closed — 空字典 = 这道题没声明 coverage（第五道门不跑）
     #: 本次 run 的清单落盘位置（`<run>/checklist/*.json`）。空串 = 还没有 run 目录。
     checklist_dir: Path | None = None  # blame: whitelist — 只记录清单落盘目录，不参与判定
+    #: ★★ 现场记录层（`services/trace_record.py`）。``None`` + 有 workspace ⇒ `run()`
+    #: 自己建一份（`<workspace>/.bb6/trace/events.jsonl`）；显式传入则直接用（测试/嵌入方）。
+    trace: TraceRecord | None = None  # blame: fail-closed — 省略且无 workspace ⇒ 不记现场，不会写到别处假装有
+    #: `run/start` 里要写的「模型名」/「契约文件路径」。装配点（cli）填；测试留空，
+    #: manifest 会如实写 unknown，不编一个模型名。
+    model_name: str = ""  # blame: whitelist — 只是记录字段，不参与任何判定
+    contract_path: str = ""  # blame: whitelist — 只是记录字段（拿去算契约文件 sha256）
 
     # -- the pipeline ------------------------------------------------------ #
 
+    def _ensure_trace(self) -> TraceRecord | None:
+        """Open this run's trace (once). No workspace ⇒ no trace (it says so)."""
+        if self.trace is not None:
+            return self.trace
+        if self.workspace is None:
+            return None
+        run_id = f"{time.strftime('%Y%m%dT%H%M%S')}-{os.getpid()}"
+        try:
+            self.trace = TraceRecord(root=Path(self.workspace), run_id=run_id)
+        except OSError:
+            # ★ 痕迹是辅助：建不出目录/只读盘不许把业务跑挂（与 `_commit_block` 同一条纪律）。
+            self.trace = None
+        return self.trace
+
+    def _mirror_trace(self, trace: TraceRecord) -> None:
+        """Put a copy of the finished trace under ``--out`` (containers copy that back)."""
+        if self.report_dir is None:
+            return
+        try:
+            report_dir = Path(self.report_dir).resolve()
+            workspace = Path(trace.root).resolve()
+        except OSError:
+            return
+        if report_dir == workspace or workspace in report_dir.parents:
+            return  # already inside the workspace; no second copy
+        trace.mirror_to(report_dir)
+
+    def _contract_sha256(self) -> str:
+        if self.contract_path:
+            try:
+                return hashlib.sha256(Path(self.contract_path).read_bytes()).hexdigest()
+            except OSError:
+                return ""
+        return ""
+
+    def _trace_block_start(self, subtask: Subtask) -> int | None:
+        if self.trace is None:
+            return None
+        if subtask.mode == "verify":
+            kind = "verify"
+        elif subtask.output in self.document.contract.deliverable_names:
+            kind = "write"
+        else:
+            kind = "read"
+        return self.trace.emit(
+            BLOCK_START,
+            {
+                "block_id": subtask.id,
+                "kind": kind,
+                "inputs": list(subtask.inputs),
+                "output": subtask.output,
+                "partition": subtask.partition or "",
+                "axis": subtask.axis,
+            },
+            block_id=subtask.id,
+        )
+
+    def _trace_block_end(
+        self,
+        subtask: Subtask,
+        started: float,
+        start_seq: int | None,
+        outcome: _BlockOutcome | None,
+    ) -> None:
+        if self.trace is None:
+            return
+        duration_ms = int(max(0.0, time.monotonic() - started) * 1000)
+        if outcome is None:
+            payload: dict[str, Any] = {
+                "block_id": subtask.id,
+                "exit_reason": "exception",
+                "status": "exception",
+                "duration_ms": duration_ms,
+            }
+        else:
+            payload = {
+                "block_id": subtask.id,
+                "exit_reason": str(outcome.gate_detail.get("exit") or outcome.status),
+                "status": outcome.status,
+                "duration_ms": duration_ms,
+                "failed": list(outcome.verdict.failed),
+            }
+        self.trace.emit(BLOCK_END, payload, block_id=subtask.id, src_seq=start_seq)
+
     def run(self) -> RunResult:
+        """Run the whole pipeline with the trace's lifecycle wrapped around it.
+
+        ``run/start`` .. ``run/end`` must bracket **every** run, including one that
+        raises: the acceptance counterexample ⑥ is exactly "the run that threw has
+        no ``run/end``".
+        """
+        trace = self._ensure_trace()
+        if trace is not None and self.runtime is not None:
+            # ★ 块里每一次模型请求/工具调用/落盘/判定都写这一份（同一个 writer）。
+            self.runtime.trace = trace
+        started_at = time.time()
+        if trace is not None:
+            trace.emit(
+                RUN_START,
+                {
+                    "task": self.document.contract.task_id,
+                    "model": self.model_name or "unknown",
+                    "budget": {
+                        "max_calls": int(self.budget.max_calls),
+                        "max_wall_s": int(self.budget.max_wall_s),
+                    },
+                    "workspace": str(Path(self.workspace).resolve()) if self.workspace else "",
+                    "contract_sha256": self._contract_sha256(),
+                    "contract_path": self.contract_path,
+                    "started_at": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(started_at)),
+                    "resumed_from": trace.resumed_from,
+                    "recovered_torn_line": trace.recovered,
+                },
+            )
+        error: BaseException | None = None
+        result: RunResult | None = None
+        try:
+            result = self._run()
+        except BaseException as exc:  # re-raised after writing the terminal event
+            error = exc
+            raise
+        finally:
+            if trace is not None:
+                totals = trace.totals
+                ended_at = time.time()
+                terminal: dict[str, Any] = {
+                    "requests": totals["requests"],
+                    "tokens": totals["tokens"],
+                    "input_tokens": totals["input_tokens"],
+                    "output_tokens": totals["output_tokens"],
+                    "ok": bool(result is not None and result.ok),
+                    "exit_reason": (result.exit_reason if result is not None else "exception"),
+                    # bb6 没有外部 reward 输入：pass/fail 来自装配 + 裁决，写明依据。
+                    "reward": (1.0 if result.ok else 0.0) if result is not None else None,
+                    "reward_basis": "bb6 assembly.passed and every verdict ok",
+                    "ended_at": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(ended_at)),
+                    "error": None if error is None else f"{type(error).__name__}: {error}",
+                }
+                trace.emit(RUN_END, terminal, src_seq=None)
+                # ★ 痕迹落盘失败不许掩盖真正的运行错误（事件已逐条落盘，manifest 只是索引）。
+                with contextlib.suppress(Exception):
+                    trace.close(
+                        run_meta={
+                            "task": self.document.contract.task_id,
+                            "model": self.model_name or "unknown",
+                            "started_at": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(started_at)),
+                            "ended_at": terminal["ended_at"],
+                            "error": terminal["error"],
+                        }
+                    )
+                self._mirror_trace(trace)
+        assert result is not None
+        return result
+
+    def _run(self) -> RunResult:
         contract = self.document.contract
         # ★★ 过程级信息交换（ARTEX 机制 ②）：**一次 run 一份**过程记录。
         #   在这里重置，是为了"同一个 Runner 被复用两次"时不会把上一轮的过程带进来
@@ -435,45 +607,54 @@ class Runner:
         if self.parallel <= 1:
             # ★ 默认路径：**逐字**沿用重构前的串行行为（不传新参数时一个字节都不变）。
             for subtask in plan.subtasks:
-                if subtask.mode == "verify":
-                    # ★ verify 是流程节点，不是 worker：不 spawn、不发请求。
-                    outcome = self._run_verify_block(
-                        subtask,
-                        plan=plan,
-                        bundle=bundle,
-                        context=context,
-                        pieces=pieces,
-                        candidates=candidates,
-                        piece_provenance=piece_provenance,
-                    )
-                else:
-                    outcome = self._run_one(
-                        subtask,
-                        plan=plan,
-                        bundle=bundle,
-                        ontology=ontology,
-                        snapshots=snapshots,
-                        context=context,
+                # ★ 现场记录：块边界 + 耗时 + 退出原因（`block/start` / `block/end`）。
+                block_start_seq = self._trace_block_start(subtask)
+                block_started = time.monotonic()
+                outcome = None
+                try:
+                    if subtask.mode == "verify":
+                        # ★ verify 是流程节点，不是 worker：不 spawn、不发请求。
+                        outcome = self._run_verify_block(
+                            subtask,
+                            plan=plan,
+                            bundle=bundle,
+                            context=context,
+                            pieces=pieces,
+                            candidates=candidates,
+                            piece_provenance=piece_provenance,
+                        )
+                    else:
+                        outcome = self._run_one(
+                            subtask,
+                            plan=plan,
+                            bundle=bundle,
+                            ontology=ontology,
+                            snapshots=snapshots,
+                            context=context,
+                            pieces=pieces,
+                            handoffs=handoffs,
+                            piece_provenance=piece_provenance,
+                            producers=producer_of,
+                            runtime=self.runtime,
+                            event_log=self.event_log,
+                        )
+                    self._merge(
+                        outcome,
                         pieces=pieces,
                         handoffs=handoffs,
                         piece_provenance=piece_provenance,
-                        producers=producer_of,
-                        runtime=self.runtime,
-                        event_log=self.event_log,
+                        candidates=candidates,
+                        verdicts=verdicts,
+                        commits=commits,
                     )
-                self._merge(
-                    outcome,
-                    pieces=pieces,
-                    handoffs=handoffs,
-                    piece_provenance=piece_provenance,
-                    candidates=candidates,
-                    verdicts=verdicts,
-                    commits=commits,
-                )
-                decisions.extend(outcome.decisions)
-                if subtask.mode == "verify":
-                    verify_reports[subtask.id] = str(outcome.gate_detail.get("verify_report", ""))  # blame: whitelist — 报告路径只是展示
-                    verify_verdicts[subtask.id] = outcome.verdict
+                    decisions.extend(outcome.decisions)
+                    if subtask.mode == "verify":
+                        verify_reports[subtask.id] = str(outcome.gate_detail.get("verify_report", ""))  # blame: whitelist — 报告路径只是展示
+                        verify_verdicts[subtask.id] = outcome.verdict
+                finally:
+                    self._trace_block_end(
+                        subtask, block_started, block_start_seq, outcome
+                    )
         else:
             self._run_parallel(
                 plan=plan,
@@ -958,6 +1139,21 @@ class Runner:
             raise AssertionError(
                 f"verify block {subtask.id!r} must issue 0 model requests, but {guard.calls} were observed"
             )
+        # ★ 现场记录：verify 块的**每条断言**（id / ok / 它自己的话）。
+        if self.trace is not None:
+            for entry in entries:
+                documented = str(entry.get("detail") or "")
+                self.trace.emit(
+                    VERIFY_REPORT,
+                    {
+                        "assertion_id": str(entry.get("id") or ""),
+                        "kind": str(entry.get("kind") or ""),
+                        "ok": bool(entry.get("ok")),
+                        "detail": documented[:20_000],
+                        "detail_chars": len(documented),
+                    },
+                    block_id=subtask.id,
+                )
         try:
             report_path = write_verify_report(
                 self._verify_report_target(subtask),
