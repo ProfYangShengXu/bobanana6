@@ -47,8 +47,18 @@ CHECKS: tuple[str, ...] = (
 )
 
 #: Structural guards outside the spec list, kept separate so the check list
-#: stays exactly as specified.
-STRUCTURAL_CHECKS: tuple[str, ...] = ("empty_plan", "duplicate_id", "duplicate_output", "cycle")
+#: stays exactly as specified. The four ``verify_*`` guards are the verify-block
+#: spec (v1 §3): the fourteen named checks above are untouched.
+STRUCTURAL_CHECKS: tuple[str, ...] = (
+    "empty_plan",
+    "duplicate_id",
+    "duplicate_output",
+    "cycle",
+    "verify_target",
+    "verify_checks",
+    "verify_isolation",
+    "verify_coverage",
+)
 
 
 @dataclass(frozen=True)
@@ -144,7 +154,16 @@ def check_split(
     *,
     frozen_hash: str | None = None,
     limits: Limits = DEFAULT_LIMITS,
+    require_verify: bool = False,  # blame: fail-closed — 缺省 False 只为旧计划兼容；生产入口显式打开
 ) -> SplitReport:
+    """Apply the split-legality checks to ``plan``.
+
+    ``require_verify`` turns ``verify_coverage`` on for a plan with **no** verify
+    block at all. It defaults to False so a plan written before the verify-block
+    feature existed is still legal (that is what keeps the older fixtures and the
+    acceptance harness runnable); the production entry point passes True, so a
+    plan that lost its only verify block cannot pass silently.
+    """
     violations: list[SplitViolation] = []
 
     def add(check: str, detail: str, *ids: str) -> None:
@@ -169,12 +188,117 @@ def check_split(
     if cycle:
         add("cycle", f"block graph has a cycle: {cycle}", *cycle)
 
+    # -- verify blocks (v1 §3) --------------------------------------------
+    # ★ 这四条与上面四条同级：它们问的也是「这份切分能不能发」，而不是「该怎么切」。
+    by_id = {subtask.id: subtask for subtask in plan.subtasks}
+    verify_blocks = sorted(
+        (subtask for subtask in plan.subtasks if subtask.mode == "verify"), key=lambda s: s.id
+    )
+    constraints_by_id = {constraint.id: constraint for constraint in bundle.hard}
+
+    # verify_target: the verified block exists, is a write block, and sits lower.
+    for subtask in verify_blocks:
+        for target_id in subtask.verifies:
+            target = by_id.get(target_id)
+            if target is None:
+                add("verify_target", f"verify block {subtask.id!r} verifies unknown block {target_id!r}", subtask.id)
+                continue
+            if target.mode != "write":
+                add(
+                    "verify_target",
+                    f"verify block {subtask.id!r} verifies {target_id!r}, which is a {target.mode!r} block (expected 'write')",
+                    subtask.id,
+                    target_id,
+                )
+            target_layer = depth.get(target_id)
+            verifier_layer = depth.get(subtask.id)
+            if target_layer is not None and verifier_layer is not None and target_layer >= verifier_layer:
+                add(
+                    "verify_target",
+                    f"verify block {subtask.id!r} is not above the block it verifies "
+                    f"({target_id!r}: layer {target_layer} >= {verifier_layer})",
+                    subtask.id,
+                    target_id,
+                )
+
+    # verify_checks: every reference names a hard constraint in this bundle **and
+    # that constraint talks about the block being verified** (its id / output) or
+    # is a global invariant (`*`). A reference to a neighbour's rule would run a
+    # check against the wrong artifact.
+    for subtask in verify_blocks:
+        allowed_targets = {"*"}
+        for target_id in subtask.verifies:
+            target = by_id.get(target_id)
+            if target is not None:
+                allowed_targets.add(target.id)
+                allowed_targets.add(target.output)
+        for ref in subtask.check_refs:
+            constraint = constraints_by_id.get(ref)
+            if constraint is None:
+                add(
+                    "verify_checks",
+                    f"verify block {subtask.id!r} references constraint {ref!r}, which is not in bundle.hard",
+                    subtask.id,
+                )
+            elif constraint.target not in allowed_targets:
+                add(
+                    "verify_checks",
+                    f"verify block {subtask.id!r} references constraint {ref!r}, "
+                    f"which targets {constraint.target!r} (not the verified block or '*')",
+                    subtask.id,
+                )
+
+    # verify_isolation: the report is not a deliverable; inputs are exactly the
+    # artifacts of the blocks it verifies.
+    for subtask in verify_blocks:
+        if subtask.output in contract.deliverable_names:
+            add(
+                "verify_isolation",
+                f"verify block {subtask.id!r} writes {subtask.output!r} into the deliverable set",
+                subtask.id,
+            )
+        expected = {by_id[target_id].output for target_id in subtask.verifies if target_id in by_id}
+        if set(subtask.inputs) != expected:
+            add(
+                "verify_isolation",
+                f"verify block {subtask.id!r} declares inputs {sorted(set(subtask.inputs))!r} "
+                f"but must equal the verified outputs {sorted(expected)!r}",
+                subtask.id,
+            )
+
+    # verify_coverage: every write block is covered by exactly one verify block
+    # (one-to-one this round; a verifier covering two writers is also reported).
+    coverage_on = require_verify or plan.verify_required or bool(verify_blocks)
+    if coverage_on:
+        for subtask in verify_blocks:
+            if len(set(subtask.verifies)) != 1:
+                add(
+                    "verify_coverage",
+                    f"verify block {subtask.id!r} verifies {len(set(subtask.verifies))} blocks; this round is one-to-one",
+                    subtask.id,
+                )
+        for subtask in sorted(plan.subtasks, key=lambda s: s.id):
+            if subtask.mode != "write":
+                continue
+            covering = sorted(block.id for block in verify_blocks if subtask.id in block.verifies)
+            if len(covering) != 1:
+                add(
+                    "verify_coverage",
+                    f"write block {subtask.id!r} is covered by {len(covering)} verify block(s)"
+                    f"{' ' + repr(covering) if covering else ''}; exactly one is required",
+                    subtask.id,
+                    *covering,
+                )
+
     produced = set(outputs)
     consumed = {name for subtask in plan.subtasks for name in subtask.inputs}
 
     # -- star: no lateral dependency --------------------------------------
     if plan.shape == "star":
         for subtask in sorted(plan.subtasks, key=lambda s: s.id):
+            # ★ verify 节点按定义依赖它验证的那一块；它不是星形里的数据块。
+            if subtask.mode == "verify":
+                continue
             bad = sorted(name for name in set(subtask.inputs) if name in produced)
             if bad:
                 add("star", f"block {subtask.id!r} depends on block outputs {bad!r}", subtask.id)
@@ -237,7 +361,8 @@ def check_split(
     known_interfaces = set(plan.interfaces)
     contract_deliverables = set(contract.deliverable_names)
     for subtask in sorted(plan.subtasks, key=lambda s: s.id):
-        if subtask.output not in known_interfaces:
+        # ★ verify 的产出是**判定报告**，不是接口：它不参与下游数据装配。
+        if subtask.mode != "verify" and subtask.output not in known_interfaces:
             add("iface_complete", f"output {subtask.output!r} has no interface declaration", subtask.id)
         for name in sorted(set(subtask.inputs)):
             if name not in known_interfaces and name not in contract_deliverables:
@@ -257,16 +382,26 @@ def check_split(
             if constraint.target in (subtask.id, subtask.output):
                 targets_by_id[subtask.id].append(constraint.kind)
     for subtask in sorted(plan.subtasks, key=lambda s: s.id):
+        # ★ verify 块的可判定性由 `check_refs` 表达（`verify_checks` 已查存在性），
+        #   而不是由一条 target 指向它自己的约束表达。
+        if subtask.mode == "verify":
+            continue
         if not targets_by_id[subtask.id]:
             add("verifiable", f"block {subtask.id!r} has no decidable hard constraint", subtask.id)
 
     # -- axis_uniform ------------------------------------------------------
+    # ★ verify 块不是 worker，axis 对它是占位（规格 §10 Q2）；它若与写块同层，
+    #   参与比较只会把「一个节点 + 一个验证者」误报成「同层混轴」。
     axis_by_layer: dict[int, set[str]] = {}
     for subtask in sorted(plan.subtasks, key=lambda s: s.id):
+        if subtask.mode == "verify":
+            continue
         axis_by_layer.setdefault(depth.get(subtask.id, 0), set()).add(subtask.axis)  # blame: fail-open — ★该改但不动 core（§五①）：缺项按 0 ⇒ 同层判定可能漏报
     for layer in sorted(axis_by_layer):
         if len(axis_by_layer[layer]) > 1:
-            members = sorted(s.id for s in plan.subtasks if depth.get(s.id, 0) == layer)  # blame: fail-open — ★同上（同一判据的另一半）
+            members = sorted(  # blame: fail-open — ★同上（同一判据的另一半）
+                s.id for s in plan.subtasks if s.mode != "verify" and depth.get(s.id, 0) == layer
+            )
             add("axis_uniform", f"layer {layer} mixes axes {sorted(axis_by_layer[layer])!r}", *members)
 
     # -- no_orphan ---------------------------------------------------------
@@ -277,6 +412,9 @@ def check_split(
     # orphan. (Contrast assemble.cut_complete, which only *requires* the
     # `required=True` ones to actually exist.)
     for subtask in sorted(plan.subtasks, key=lambda s: s.id):
+        # ★ verify 的报告不是交付物、也不被另一块消费：它是收尾材料，不是孤儿。
+        if subtask.mode == "verify":
+            continue
         if subtask.output not in contract_deliverables and subtask.output not in consumed:
             add("no_orphan", f"output {subtask.output!r} is neither delivered nor consumed", subtask.id)
 
@@ -316,12 +454,16 @@ def check_split(
     #   这就是 fake parallelism 的形状（每块单独看都合格，整体拼不上）。
     #   判据是【声明】，不是"来源数"：5 个来源声明了也一样拦。
     if contract.sources_share_state and len(plan.subtasks) > 1:
-        add(
-            "shared_state",
-            "the contract declares the sources share one state, but the plan splits them "
-            f"across {len(plan.subtasks)} blocks",
-            *(subtask.id for subtask in plan.subtasks),
-        )
+        # ★ 只数**派工的块**：verify 节点不切来源，把它算进来会让"1 块 + 1 验证者"
+        #   被误报成扇出。
+        workers = plan.worker_subtasks
+        if len(workers) > 1:
+            add(
+                "shared_state",
+                "the contract declares the sources share one state, but the plan splits them "
+                f"across {len(workers)} blocks",
+                *(subtask.id for subtask in workers),
+            )
 
     # -- concept_mapped ----------------------------------------------------
     if ontology is None:

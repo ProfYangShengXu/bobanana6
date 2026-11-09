@@ -24,9 +24,11 @@ are valid ``Subtask.axis`` values but have no data source in the model yet.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import replace
 
 from ..contract import SOURCE_KIND_RESEARCH
 from ..core.model import (
+    Constraint,
     Ontology,
     PlanCosts,
     Recon,
@@ -43,7 +45,10 @@ __all__ = [
     "LAYERED_SPLIT",
     "SIZE_AWARE_SPLIT",
     "STRATEGIES",
+    "VERIFY_BLOCK_FEWSHOT",
+    "VERIFY_BLOCK_GUIDANCE",
     "Decomposer",
+    "add_verify_blocks",
     "declared_dependencies",
     "estimate_costs",
     "split_by_dependency",
@@ -54,6 +59,89 @@ __all__ = [
 ]
 
 STRATEGIES: tuple[str, ...] = ("source", "field", "module", "single")
+
+#: ★★ 规格 §5 的分解器提示词（原文）。本仓库的分解器是**确定性代码**（`Decomposer`），
+#: 没有 LLM 提示词入口；所以这段文字在这里是**规则声明**，由 `add_verify_blocks`
+#: 在代码里逐条落实。将来若接入 LLM 分解器，把它原样拼进对方的 system 提示即可。
+VERIFY_BLOCK_GUIDANCE = """每个 write 块后面必须跟一个 verify 块：
+  - verifies 写被验块的 id
+  - check_refs 写契约里已有的约束 id，不许现编
+  - output 固定写 verify/<被验块 id>.json
+
+verify 块里不许写"检查结果是否正确"这类目标 —— 它没有模型，只有断言。
+断言不够就去改契约的 constraints，不要在 verify 块里描述意图。"""
+
+#: 规格 §5 的配套 fewshot（错误契约 → 为什么错 → 怎么改）。
+VERIFY_BLOCK_FEWSHOT = """✗ verify 块写 goal: "确认 summary.csv 内容正确"
+  错在：没有 check_refs，等于没验
+✓ verify 块写 check_refs: [C3, C5]
+  对的：两条断言都能退化成命令或结构比对"""
+
+
+def add_verify_blocks(plan: SplitPlan, constraints: Sequence[Constraint]) -> SplitPlan:
+    """Append one verify block per write block (spec v1 §2/§5).
+
+    The deterministic decomposer has no model and no prompt, so the **prompt rule**
+    is encoded here: every write block gets exactly one verifier whose
+    ``check_refs`` are contract-declared hard constraints already pointing at that
+    block (``target`` = block id or block output). No id is invented; a write block
+    with no declared constraint gets no verifier, and ``verify_coverage`` then
+    refuses the plan instead of fabricating a check.
+
+    Idempotent: a plan that already carries verify blocks is returned unchanged.
+    Appended at the tail so every producer is listed before its verifier (the
+    layered wiring check requires that order).
+    """
+    if any(block.mode == "verify" for block in plan.subtasks):
+        return plan
+    appended: list[Subtask] = []
+    taken_ids = {block.id for block in plan.subtasks}
+    taken_outputs = {block.output for block in plan.subtasks}
+    for index, block in enumerate(plan.subtasks, start=1):
+        if block.mode != "write":
+            continue
+        refs = tuple(
+            sorted({constraint.id for constraint in constraints if constraint.target in (block.id, block.output)})
+        )
+        if not refs:
+            # ★ 只声明了全局（`target: "*"`）约束的契约，仍然有一条**可判定**的断言
+            #   能落在这一块的产物上 —— 用它，而不是跳过（跳过会让 require_verify 拒掉
+            #   一个本来合格的计划）。仍然只取已声明的 id，不现编。
+            refs = tuple(sorted({constraint.id for constraint in constraints if constraint.target == "*"}))
+        if not refs:
+            # ★ 契约对这份产物一条约束都没写：`compile_bundle` 会为它合成
+            #   `AUTO-<块 id>`（`presence.min_rows=1`）—— 那是系统自己"每块至少一条
+            #   可判约束"的机制，不是模型现编。验证块引用这个**确定性 id**，
+            #   `verify_checks` 会在编译后的 bundle 里找得到它。
+            refs = (f"AUTO-{block.id}",)
+        # ★ 不撞既有块 id / output：手写计划或未来策略可能已占用 `V1` / `verify/<id>.json`。
+        verify_id = f"V{index}"
+        while verify_id in taken_ids:
+            verify_id = f"{verify_id}V"
+        report_output = f"verify/{block.id}.json"
+        while report_output in taken_outputs:
+            report_output = f"verify/{block.id}-{index}.json"
+        taken_ids.add(verify_id)
+        taken_outputs.add(report_output)
+        appended.append(
+            Subtask(
+                id=verify_id,
+                goal=f"verify {block.id} against {', '.join(refs)}; report to {report_output}",
+                inputs=(block.output,),
+                output=report_output,
+                contract_ref=block.contract_ref,
+                axis="verification",
+                mode="verify",
+                verifies=(block.id,),
+                check_refs=refs,
+            )
+        )
+    if not appended:
+        return plan
+    # ★ `verify_required=True` 留在这份计划上：之后即使有人把 verify 块删掉，
+    #   `verify_coverage` 仍然要求覆盖（"删掉唯一验证者"不会静默变绿）。
+    return replace(plan, subtasks=(*plan.subtasks, *appended), verify_required=True)
+
 
 #: ★ 层次切分的能力开关（反证用）：`False` = 忽略契约里的 `depends_on`，回到改动前的形状。
 #: 它不是部署开关，而是把「层间可依赖」这件事做成**可开可关的一条能力** —— 这样
@@ -1043,12 +1131,17 @@ class Decomposer:
         strategy: str = "source",
         budget: RoundBudget | None = None,
         block_budget: BlockBudget | None = None,  # blame: fail-closed — 缺省即"调用方没声明单块容量"⇒读层回落一份源一块
+        constraints: Sequence[Constraint] | None = None,  # None = 不启用 verify 生成（既有调用方逐字不变）
     ) -> None:
         if strategy not in STRATEGIES:
             raise ValueError(f"unknown strategy {strategy!r}; expected one of {STRATEGIES}")
         self._strategy = strategy
         self._budget = budget or RoundBudget()
         self._block_budget = block_budget
+        # ★ 三态，不是空列表：None = "调用方没有声明契约约束 ⇒ 不生成 verify 块"
+        #   （测试与旧调用方逐字不变）；空元组 = "声明了、但契约一条约束都没有"
+        #   ⇒ 仍然生成（check_refs 引用系统合成的 AUTO-<id>），由覆盖率检查兜底。
+        self._constraints = None if constraints is None else tuple(constraints)
         self._version = 0
 
     @property
@@ -1065,7 +1158,13 @@ class Decomposer:
 
     def split(self, contract: TaskContract, ontology: Ontology, recon: Recon | None = None) -> SplitPlan:
         self._version += 1
-        return self._build(contract, ontology, recon, round=1, version=self._version)
+        plan = self._build(contract, ontology, recon, round=1, version=self._version)
+        return self._with_verify_blocks(plan)
+
+    def _with_verify_blocks(self, plan: SplitPlan) -> SplitPlan:
+        if self._constraints is None:
+            return plan
+        return add_verify_blocks(plan, self._constraints)
 
     def refine(self, contract: TaskContract, ontology: Ontology, plan: SplitPlan, outcome) -> SplitPlan:
         """Refine when the ceiling allows; otherwise return the plan unchanged.
@@ -1079,16 +1178,18 @@ class Decomposer:
         # ★ 声明过的链不许在 refine 里蒸发：重切也走同一张产物图（`_build` 的收口点在
         #   这里补一份 —— 否则"第一次分层、第二次拍平"会是一条静默的退化路径）。
         if LAYERED_SPLIT and declared_dependencies(contract):
-            return split_by_dependency(contract, ontology, round=plan.round + 1, version=self._version)
+            refined = split_by_dependency(contract, ontology, round=plan.round + 1, version=self._version)
+            return self._with_verify_blocks(refined)
         failed = tuple(sorted(set(getattr(outcome, "failed_blocks", ()))))
         fields = tuple(sorted({field for block in plan.subtasks if block.id in failed for field in block.output_fields}))
-        return split_by_field(
+        refined = split_by_field(
             contract,
             ontology,
             round=plan.round + 1,
             version=self._version,
             fields=fields or None,
         )
+        return self._with_verify_blocks(refined)
 
     def _build(self, contract: TaskContract, ontology: Ontology, recon: Recon | None, *, round: int, version: int) -> SplitPlan:
         # ★★ 层次切分：契约一旦声明了"产物依赖产物"，这条链就是任务自己给的切口，

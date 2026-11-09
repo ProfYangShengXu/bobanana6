@@ -166,7 +166,11 @@ def test_main_runs_end_to_end_and_writes_the_reports(tmp_path: Path, capsys: pyt
         "CONFLICTS.md",
         "ONTOLOGY-MAP.md",
         "summary.json",
+        # ★ verify 块把判定报告写在固定目录 `verify/` 下（不再是"四个文件"的世界）。
+        "verify",
     }
+    verify_report = json.loads((tmp_path / "reports" / "verify" / "T-01.json").read_text(encoding="utf-8"))
+    assert verify_report["ok"] is True and verify_report["verifies"] == ["T-01"]
 
 
 def test_main_reports_a_configuration_error(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

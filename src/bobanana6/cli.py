@@ -184,6 +184,9 @@ def build_app(args: argparse.Namespace, *, env: Mapping[str, str] | None = None)
         strategy=args.strategy,
         budget=RoundBudget(document.limits.max_rounds),
         block_budget=block_budget,
+        # ★ 契约**声明**的硬约束 —— `add_verify_blocks` 用它给每个 write 块挂一个
+        #   verify 块，`check_refs` 只取已声明的 id（不许现编）。
+        constraints=document.hard,
     )
     event_log = EventLog()
     # ★ One limiter, shared by the block's model call and the summarizer callback.
@@ -257,6 +260,9 @@ def build_app(args: argparse.Namespace, *, env: Mapping[str, str] | None = None)
         # ★ 默认 1 ⇒ factory 为 None ⇒ `run()` 走**逐字不变**的串行路径。
         parallel=parallel,
         runtime_factory=runtime_factory if parallel > 1 else None,
+        # ★ 规格 §3：「没有验证的产物不许算完成」。生产入口强制覆盖率 —— 即使
+        #   分解器一个 verify 块都没发（例如契约没有可挂的声明约束）也拒绝，不假绿。
+        require_verify=True,
         fetcher=fetcher,
         store=store,
         reader=reader,
@@ -359,6 +365,10 @@ def _print_result(result: RunResult, stream: object | None = None) -> None:
         state = "passed" if verdict is not None and verdict.ok else "failed"
         failed = "" if verdict is None or not verdict.failed else f" failed={list(verdict.failed)}"
         write(f"  {block_id:6} {state}{failed}\n")
+    # ★ verify 块是流程节点：它们的裁决不进块级通过率，但报告路径必须让人看得到
+    #   （规格 §4 ③："报告路径进 task 状态"）。
+    for block_id, report_path in sorted(result.verify_reports.items()):
+        write(f"  verify   {block_id} -> {report_path}\n")
     write(f"converge  : {result.convergence.decision}\n")
     write(f"assembly  : passed={result.assembly.passed} codes={list(result.assembly.codes())}\n")
     if result.attribution is not None:

@@ -92,12 +92,14 @@ __all__ = [
     "OutputLimitUnitError",
     "ResponseFormatSupport",
     "artifact_from_disk",
+    "build_verify_report",
     "candidate_response_format",
     "expected_shape",
     "model_output_cap",
     "parse_candidate",
     "rejects_response_format",
     "tool_schemas",
+    "write_verify_report",
 ]
 
 
@@ -1609,6 +1611,56 @@ def artifact_from_disk(name: str, path: Path) -> Artifact:
     """
     content = path.read_text(encoding="utf-8", errors="replace")
     return _artifact_from_disk(Artifact(name=name), path, content)
+
+
+#: The verify block's report schema is fixed (spec v1 §2): exactly these five keys,
+#: in this order. It is written here (not by a model) so a verifier cannot narrate
+#: its way to `ok: true` -- every entry below came from a checker that ran.
+VERIFY_REPORT_KEYS: tuple[str, ...] = ("block", "verifies", "ok", "checks", "failed_count")
+
+
+def build_verify_report(
+    block: str,
+    verifies: Sequence[str],
+    checks: Sequence[Mapping[str, Any]],
+) -> dict[str, Any]:
+    """Assemble the one schema a verify block may emit (pure, easy to assert)."""
+    entries = [
+        {
+            "id": str(entry["id"]),
+            "kind": str(entry["kind"]),
+            "ok": bool(entry["ok"]),
+            "detail": str(entry["detail"]),
+        }
+        for entry in checks
+    ]
+    failed = sum(1 for entry in entries if not entry["ok"])
+    return {
+        "block": block,
+        "verifies": [str(name) for name in verifies],
+        "ok": failed == 0,
+        "checks": entries,
+        "failed_count": failed,
+    }
+
+
+def write_verify_report(
+    path: str | Path,
+    *,
+    block: str,
+    verifies: Sequence[str],
+    checks: Sequence[Mapping[str, Any]],
+) -> Path:
+    """Write the fixed-schema report to ``path`` and return it. No model involved.
+
+    ★ 报告是**判定**，不是候选：它不经过 ``parse_candidate``，也不交给模型。
+      写出之前先建父目录（``verify/`` 在交付物之外）；写失败是可见异常，不吞。
+    """
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    report = build_verify_report(block, verifies, checks)
+    target.write_text(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=False) + "\n", encoding="utf-8")
+    return target
 
 
 def consumption_requirements(output: str, comparisons: Iterable[Mapping[str, Any]]) -> dict[str, Any]:

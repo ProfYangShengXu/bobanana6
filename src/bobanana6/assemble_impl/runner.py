@@ -45,6 +45,7 @@ from ..agentloop.metrics import text_tool_call_metrics, tool_metrics
 from ..contract import SOURCE_KIND_RESEARCH, ContractDocument
 from ..core.assemble import AssemblyReport, check_assembly
 from ..core.capabilities import BlockSpec, Capability, WorkerCapabilities
+from ..core.checkers import check_kind
 from ..core.checkers.base import CheckContext
 from ..core.consist import ConsistencyReport, check_consistency
 from ..core.kernel import compare_across, converge
@@ -106,7 +107,7 @@ from ..sources import (
 )
 from ..sources.prefetch import checklist_problems, read_materials_text
 from ..sources.research import ResearchNeedsAuthorization, ResearchUnavailable
-from .produce import artifact_from_disk, constraint_applies_to
+from .produce import artifact_from_disk, constraint_applies_to, write_verify_report
 from .runtime import (
     BlockDeclined,
     BlockRuntime,
@@ -170,11 +171,33 @@ class RunResult:
     #: ★ 2026-10-20 第五道门：这一跑**实际用的分母**（`deliverable -> items`）。
     #: 它必须在结果里，否则报告说"缺 15 项"时，没人能回答"这 15 项是哪份清单"。
     checklists: Mapping[str, tuple[str, ...]] = field(default_factory=dict)  # blame: whitelist — 结果里带出这一跑的分母供报告复核，不参与判定
+    #: ★ verify 块写出的判定报告：`block id -> 报告路径`。失败时它就是 task 状态里的
+    #: 「为什么失败」的落点（规格 §4 ③）。
+    verify_reports: Mapping[str, str] = field(default_factory=dict)  # blame: whitelist — 只记录报告位置，不参与判定
     reports: ReportBundle | None = None
 
     @property
     def ok(self) -> bool:
         return self.outcome.passed
+
+
+class _CountingClient:
+    """A transparent view of the injected client that counts ``complete`` calls.
+
+    ★ 只用于 verify 块的 0 请求断言：调用方在函数作用域内把 ``runtime.client``
+    换成它，任何真正走到模型的路径都会把 ``calls`` 加一；结束前还原。
+    """
+
+    def __init__(self, inner: Any) -> None:
+        self._inner = inner
+        self.calls = 0
+
+    def complete(self, *args: Any, **kwargs: Any) -> Any:
+        self.calls += 1
+        return self._inner.complete(*args, **kwargs)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._inner, name)
 
 
 @dataclass(frozen=True)
@@ -237,6 +260,10 @@ class Runner:
     #: ``last_cleanliness`` / ``gate`` 都是单实例状态，共享必串。只有 ``parallel >= 2``
     #: 会调用它；``parallel >= 2`` 而这里为 ``None`` ⇒ **具名拒**（不静默退化成串行）。
     runtime_factory: Callable[[], BlockRuntime] | None = None  # blame: fail-closed — 缺省即"没有工厂"⇒ 并发请求被具名拒，不静默串行
+    #: ★★ 规格 §3「没有验证的产物不许算完成」：``True`` ⇒ `verify_coverage` 即使
+    #: plan 里一个 verify 块都没有也照样要求「每个 write 块恰好被一个 verify 块覆盖」。
+    #: 缺省 ``False`` 只为不把既有手工 plan / 验收夹具一刀切拒掉；生产入口（cli）传 True。
+    require_verify: bool = False  # blame: fail-closed — 缺省 False 是向后兼容；生产入口必须显式打开
     #: ★ `#33`: the workspace the blocks write code into (``None`` = none declared).
     #: The frozen-vs-workspace comparison happens outside; core only compares digests.
     workspace: Path | None = None
@@ -319,7 +346,15 @@ class Runner:
         )
         plan = self.decomposer.split(contract, ontology, recon)
         bundle = self.constraint_source.compile(contract, plan, ontology)
-        split_report = check_split(plan, contract, bundle, ontology, frozen_hash=ontology.content_hash(), limits=self.limits)
+        split_report = check_split(
+            plan,
+            contract,
+            bundle,
+            ontology,
+            frozen_hash=ontology.content_hash(),
+            limits=self.limits,
+            require_verify=self.require_verify,
+        )
         if not split_report.ok:
             raise RunRefused("split", "the plan does not pass the legality checks", split_report.codes())
         consistency = check_consistency(
@@ -393,23 +428,39 @@ class Runner:
         producer_of = {block.output: block.id for block in plan.subtasks}
         #: 交付物路径 -> 产出它的 commit（痕迹层）。下游的溯源基准就是它。
         commits: dict[str, str] = {}
+        #: verify 块 -> 它写出的判定报告路径（进 RunResult，失败时就是 task 状态）。
+        verify_reports: dict[str, str] = {}
+        #: verify 块的裁决单独收：它们不是 worker 块，不能进 `verdicts` 的分母。
+        verify_verdicts: dict[str, Verdict] = {}
         if self.parallel <= 1:
             # ★ 默认路径：**逐字**沿用重构前的串行行为（不传新参数时一个字节都不变）。
             for subtask in plan.subtasks:
-                outcome = self._run_one(
-                    subtask,
-                    plan=plan,
-                    bundle=bundle,
-                    ontology=ontology,
-                    snapshots=snapshots,
-                    context=context,
-                    pieces=pieces,
-                    handoffs=handoffs,
-                    piece_provenance=piece_provenance,
-                    producers=producer_of,
-                    runtime=self.runtime,
-                    event_log=self.event_log,
-                )
+                if subtask.mode == "verify":
+                    # ★ verify 是流程节点，不是 worker：不 spawn、不发请求。
+                    outcome = self._run_verify_block(
+                        subtask,
+                        plan=plan,
+                        bundle=bundle,
+                        context=context,
+                        pieces=pieces,
+                        candidates=candidates,
+                        piece_provenance=piece_provenance,
+                    )
+                else:
+                    outcome = self._run_one(
+                        subtask,
+                        plan=plan,
+                        bundle=bundle,
+                        ontology=ontology,
+                        snapshots=snapshots,
+                        context=context,
+                        pieces=pieces,
+                        handoffs=handoffs,
+                        piece_provenance=piece_provenance,
+                        producers=producer_of,
+                        runtime=self.runtime,
+                        event_log=self.event_log,
+                    )
                 self._merge(
                     outcome,
                     pieces=pieces,
@@ -420,6 +471,9 @@ class Runner:
                     commits=commits,
                 )
                 decisions.extend(outcome.decisions)
+                if subtask.mode == "verify":
+                    verify_reports[subtask.id] = str(outcome.gate_detail.get("verify_report", ""))  # blame: whitelist — 报告路径只是展示
+                    verify_verdicts[subtask.id] = outcome.verdict
         else:
             self._run_parallel(
                 plan=plan,
@@ -435,6 +489,8 @@ class Runner:
                 verdicts=verdicts,
                 commits=commits,
                 decisions=decisions,
+                verify_reports=verify_reports,
+                verify_verdicts=verify_verdicts,
             )
 
         # ★ `#63`: 装配关只拿 pieces —— 两个块的候选从来不会被放在一起，于是
@@ -469,10 +525,13 @@ class Runner:
             workers=self.worker_pool,
         )
 
+        # ★ verify 块没有候选（它不派 worker）⇒ 块覆盖率的分母只算 worker 块。
+        worker_blocks = sum(1 for block in plan.subtasks if block.mode != "verify")
+        all_verdicts = {**verdicts, **verify_verdicts}
         outcome = AssemblyOutcome(
-            passed=assembly.passed and all(v.ok for v in verdicts.values()),
-            failed_blocks=tuple(sorted({block for block, verdict in verdicts.items() if not verdict.ok})),
-            coverage={"blocks": f"{len(candidates)}/{len(plan.subtasks)}", "pieces": str(len(pieces))},
+            passed=assembly.passed and all(v.ok for v in all_verdicts.values()),
+            failed_blocks=tuple(sorted({block for block, verdict in all_verdicts.items() if not verdict.ok})),
+            coverage={"blocks": f"{len(candidates)}/{worker_blocks}", "pieces": str(len(pieces))},
         )
         attribution, actions = self._attribute(outcome)
         metrics = self._metrics()
@@ -526,6 +585,7 @@ class Runner:
             exit_reason=self.exit_reason,
             fetch_failures=dict(self.fetch_failures),
             checklists=dict(self.checklists),
+            verify_reports=dict(verify_reports),
             reports=reports,
         )
 
@@ -785,7 +845,11 @@ class Runner:
             candidates[subtask.id] = outcome.candidate
         if outcome.provenance is not None:
             piece_provenance[subtask.output] = outcome.provenance
-        verdicts[subtask.id] = outcome.verdict
+        # ★ verify 不是 worker 块：它的裁决不进 `verdicts`（那是"块通过率"的分母），
+        #   失败经由 `_run_verify_block` 的调用方记进 `verify_verdicts` 与
+        #   `AssemblyOutcome.failed_blocks` —— 这样既有验收口径的分母不被新节点污染。
+        if subtask.mode != "verify":
+            verdicts[subtask.id] = outcome.verdict
         if outcome.piece is not None:
             pieces[subtask.output] = outcome.piece
         record = self._commit_block(
@@ -809,6 +873,140 @@ class Runner:
             }
         self._note_gate(subtask, outcome.gate_ok, outcome.gate_detail, event_log=outcome.event_log)
 
+    # -- verify blocks: deterministic, zero-request flow nodes --------------- #
+
+    def _run_verify_block(
+        self,
+        subtask: Subtask,
+        *,
+        plan: SplitPlan,
+        bundle: ConstraintBundle,
+        context: CheckContext,
+        pieces: Mapping[str, Any],
+        candidates: Mapping[str, Candidate] | None = None,  # blame: fail-closed — 缺候选 ⇒ 用盘上产物 + 溯源兜底
+        piece_provenance: Mapping[str, tuple[Provenance, ...]] | None = None,  # blame: fail-closed — 缺溯源 ⇒ provenance 检查判红
+    ) -> _BlockOutcome:
+        """Run one verify block: assertions only, then write the fixed-schema report.
+
+        ★★ 规格的硬约束：**0 次模型请求**。这里不调 ``runtime.run``，并且把
+        ``runtime.client`` 临时包一层计数代理 —— 任何路径（包括将来某个检查器）
+        真走到模型，计数就不为 0，函数在写报告之前抛断言，而不是把"验过了"写进状态。
+        ★ 它不改交付物：只读 ``pieces``、只往 ``verify/<id>.json`` 写报告。
+        """
+        by_id = {block.id: block for block in plan.subtasks}
+        verified = [by_id[name] for name in subtask.verifies if name in by_id]
+        # ★ 优先用被验块**自己的候选**：它带着逐行 provenance / claims / 口径版本，
+        #   否则 `provenance` 这类检查会对着一个"有产物没出处"的壳判红（误伤）。
+        #   块失败、只剩盘上产物时（candidates 里没有），退回 pieces + 该块溯源。
+        source_candidate = (candidates or {}).get(verified[0].id) if verified else None
+        if source_candidate is not None:
+            candidate = source_candidate
+        else:
+            artifacts = tuple(pieces[block.output] for block in verified if block.output in pieces)
+            provenance = tuple(
+                point
+                for block in verified
+                for point in (piece_provenance or {}).get(block.output, ())  # blame: fail-closed — 缺溯源 ⇒ provenance 检查会判红，不静默通过
+            )
+            candidate = Candidate(
+                subtask_id=verified[0].id if verified else subtask.id,
+                source_id=self.document.contract.task_id,
+                artifacts=artifacts,
+                provenance=provenance,
+            )
+        constraints = {constraint.id: constraint for constraint in bundle.hard}
+        entries: list[dict[str, Any]] = []
+        failed: list[str] = []
+        evidence: dict[str, str] = {}
+        guard = _CountingClient(self.runtime.client)
+        original = self.runtime.client
+        self.runtime.client = guard
+        try:
+            # ★ 先验"产物在不在"：契约的断言可能只跑外部命令（`execution`），
+            #   产物丢了它照样能绿 —— 那会产出 `ok:true` 而块根本没交东西。
+            for block in verified:
+                present = candidate.artifact(block.output) is not None or block.output in pieces
+                if not present:
+                    ref = f"{block.output}:artifact"
+                    detail = f"[{ref}] verified artifact {block.output!r} is missing from the candidate and from the pieces"
+                    entries.append({"id": ref, "kind": "presence", "ok": False, "detail": detail})
+                    failed.append(ref)
+                    evidence[ref] = detail
+            for ref in subtask.check_refs:
+                constraint = constraints.get(ref)
+                if constraint is None:
+                    # fail-closed: a reference that resolves to nothing is a failure,
+                    # never a silent pass.
+                    detail = f"[{ref}] constraint {ref!r} is not in bundle.hard"
+                    entries.append({"id": ref, "kind": "", "ok": False, "detail": detail})
+                    failed.append(ref)
+                    evidence[ref] = detail
+                    continue
+                outcome = check_kind(constraint, candidate, context)
+                facts = "; ".join(outcome.facts) if outcome.facts else (
+                    "ok" if outcome.ok else "check reported a failure without facts"
+                )
+                # ★ 可定位：断言 id + 期望 vs 实际（facts 由检查器给出这两样）。
+                detail = f"[{constraint.id}] {facts}"
+                entries.append({"id": constraint.id, "kind": constraint.kind, "ok": outcome.ok, "detail": detail})
+                if not outcome.ok:
+                    failed.append(constraint.id)
+                    evidence[constraint.id] = detail
+        finally:
+            self.runtime.client = original
+        if guard.calls:
+            raise AssertionError(
+                f"verify block {subtask.id!r} must issue 0 model requests, but {guard.calls} were observed"
+            )
+        try:
+            report_path = write_verify_report(
+                self._verify_report_target(subtask),
+                block=subtask.id,
+                verifies=subtask.verifies,
+                checks=entries,
+            )
+        except OSError as exc:
+            # ★ 报告写不出去是**可见失败**，不是整跑崩溃：落一条具名证据，
+            #   verdict 判红（拿不到报告 = 这一块没有可复核的判定）。
+            report_path = None
+            failed.append("verify-report")
+            evidence["verify-report"] = f"[verify-report] could not write {subtask.output!r}: {type(exc).__name__}: {exc}"
+        # ★ 报告**不进 pieces**：它是判定材料，不是被装配的产物（规格 §2 固定
+        #   "不算交付物"）。写盘 + 路径进 task 状态就够了。
+        ok = not failed
+        detail = {
+            "verify_report": str(report_path) if report_path is not None else "",
+            "verifies": list(subtask.verifies),
+            "failed": list(failed),
+            "failed_count": len(failed),
+        }
+        return _BlockOutcome(
+            subtask=subtask,
+            status="ok" if ok else "failed",
+            verdict=Verdict(ok=ok, failed=tuple(failed), evidence=evidence),
+            candidate=None,
+            decisions=(),
+            piece=None,
+            provenance=None,
+            handoff_base=None,
+            trace_paths=(subtask.output,),
+            commit_verdict="ok" if ok else "failed",
+            commit_summary=("verify ok" if ok else "verify failed: " + ", ".join(failed)),
+            runtime=self.runtime,
+            event_log=self.event_log,
+            gate_ok=ok,
+            gate_detail=detail,
+        )
+
+    def _verify_report_target(self, subtask: Subtask) -> Path:
+        """Where the report lands: workspace-relative when there is a workspace."""
+        relative = subtask.output
+        if self.workspace is not None:
+            return Path(self.workspace) / relative
+        if self.report_dir is not None:
+            return Path(self.report_dir) / relative
+        return Path(relative)
+
     # -- concurrent block execution (opt-in; default stays serial) ---------- #
 
     def _run_parallel(
@@ -827,6 +1025,8 @@ class Runner:
         verdicts: dict[str, Verdict],
         commits: dict[str, str],
         decisions: list[Convergence],
+        verify_reports: dict[str, str] | None = None,  # blame: whitelist — 只为把报告路径带回 run()
+        verify_verdicts: dict[str, Verdict] | None = None,  # blame: whitelist — 同上，只做记账
     ) -> None:
         """Run blocks concurrently, but keep every shared write on the main thread.
 
@@ -867,8 +1067,47 @@ class Runner:
         running: dict[Future[_BlockOutcome], tuple[Subtask, BlockRuntime]] = {}
         outcomes: dict[str, _BlockOutcome] = {}
         workers = max(1, min(self.parallel, len(plan.subtasks))) if plan.subtasks else 1
+        reports = verify_reports if verify_reports is not None else {}
+        verify_marks = verify_verdicts if verify_verdicts is not None else {}
         with ThreadPoolExecutor(max_workers=workers) as pool:
             while unstarted or running:
+                # ★ verify 块在**主线程**跑：它是流程节点，不 spawn worker、不占并发槽、
+                #   不发模型请求；前置条件与普通块同一条（被验块的产出者已跑完）。
+                while True:
+                    ready_verify = next(
+                        (
+                            block
+                            for block in unstarted
+                            if block.mode == "verify"
+                            and self._inputs_ready(block, pieces, finished, producers)
+                        ),
+                        None,
+                    )
+                    if ready_verify is None:
+                        break
+                    unstarted.remove(ready_verify)
+                    outcome = self._run_verify_block(
+                        ready_verify,
+                        plan=plan,
+                        bundle=bundle,
+                        context=context,
+                        pieces=pieces,
+                        candidates=candidates,
+                        piece_provenance=piece_provenance,
+                    )
+                    outcomes[ready_verify.id] = outcome
+                    self._merge(
+                        outcome,
+                        pieces=pieces,
+                        handoffs=handoffs,
+                        piece_provenance=piece_provenance,
+                        candidates=candidates,
+                        verdicts=verdicts,
+                        commits=commits,
+                    )
+                    finished.add(ready_verify.id)
+                    reports[ready_verify.id] = str(outcome.gate_detail.get("verify_report", ""))  # blame: whitelist — 报告路径只是展示
+                    verify_marks[ready_verify.id] = outcome.verdict
                 while unstarted and len(running) < self.parallel:
                     busy = {
                         block.partition for block, _runtime in running.values() if block.partition is not None
@@ -877,7 +1116,8 @@ class Runner:
                         (
                             block
                             for block in unstarted
-                            if self._inputs_ready(block, pieces, finished, producers)
+                            if block.mode != "verify"
+                            and self._inputs_ready(block, pieces, finished, producers)
                             and not self._partition_conflict(block, busy)
                         ),
                         None,
@@ -906,6 +1146,9 @@ class Runner:
                     )
                     running[future] = (ready, runtime)
                 if not running:
+                    # ★ 主线程刚跑完最后一个 verify 块 ⇒ unstarted 已空，正常收车。
+                    if not unstarted:
+                        break
                     stuck = ", ".join(block.id for block in unstarted)
                     raise RuntimeError(f"no block is ready and none is running (dependency cycle?): {stuck}")
                 done, _pending = wait(tuple(running), return_when=FIRST_COMPLETED)
@@ -1589,11 +1832,23 @@ class Runner:
         )
 
     def _split_report_for(self, plan: SplitPlan, bundle: ConstraintBundle, ontology: Ontology) -> SplitReport:
-        return check_split(plan, self.document.contract, bundle, ontology, frozen_hash=ontology.content_hash(), limits=self.limits)
+        return check_split(
+            plan,
+            self.document.contract,
+            bundle,
+            ontology,
+            frozen_hash=ontology.content_hash(),
+            limits=self.limits,
+            require_verify=self.require_verify,
+        )
 
     def _block_specs(self, plan: SplitPlan) -> tuple[BlockSpec, ...]:
         specs: list[BlockSpec] = []
         for subtask in plan.subtasks:
+            # ★ verify 块不参与 worker 分配（规格 §2/§4）：不生成 BlockSpec ⇒ 不进
+            #   capability 匹配、不占并发槽。
+            if subtask.mode == "verify":
+                continue
             needs = (
                 frozenset({Capability.READ, Capability.COMPUTE})
                 if subtask.mode == "read"

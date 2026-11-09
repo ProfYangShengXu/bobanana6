@@ -174,6 +174,9 @@ def subtask(
     partition: str | None = None,
     expects: tuple[tuple[str, str], ...] = (),
     output_fields: tuple[str, ...] = (),
+    verifies: tuple[str, ...] = (),
+    check_refs: tuple[str, ...] = (),
+    reads: tuple[tuple[str, int, int], ...] = (),
 ) -> Subtask:
     return Subtask(
         id=sid,
@@ -186,6 +189,9 @@ def subtask(
         partition=partition,
         expects=expects,
         output_fields=output_fields,
+        verifies=verifies,
+        check_refs=check_refs,
+        reads=reads,
     )
 
 

@@ -100,7 +100,9 @@ def check_assembly(
     def add(check: str, detail: str, *ids: str) -> None:
         violations.append(AssemblyViolation(check=check, detail=detail, block_ids=tuple(sorted(ids))))
 
-    declared_outputs = {subtask.output: subtask.id for subtask in plan.subtasks}
+    # ★ verify 块产出的是**判定报告**，不是交付物：它不进装配的产物集合，
+    #   否则全局 `*` 不变量会把报告当成一张空表去判、覆盖率也会把它算进分母。
+    declared_outputs = {subtask.output: subtask.id for subtask in plan.subtasks if subtask.mode != "verify"}
 
     # -- 1. global invariants ---------------------------------------------
     synthetic = Candidate(

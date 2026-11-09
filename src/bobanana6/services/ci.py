@@ -500,6 +500,8 @@ def plan_from_document(document: Mapping[str, Any]) -> SplitPlan:
                 partition=entry.get("partition"),
                 expects=tuple((str(a), str(b)) for a, b in entry.get("expects", ())),
                 output_fields=tuple(str(x) for x in entry.get("output_fields", ())),
+                verifies=tuple(str(x) for x in entry.get("verifies", ())),  # blame: whitelist — 旧快照没有该字段 ⇒ 重建为非 verify 块
+                check_refs=tuple(str(x) for x in entry.get("check_refs", ())),  # blame: whitelist — 同上
             )
             for entry in document["subtasks"]
         ),
@@ -508,6 +510,7 @@ def plan_from_document(document: Mapping[str, Any]) -> SplitPlan:
         recon_evidence=str(document.get("recon_evidence", "")),
         costs=None if costs is None else PlanCosts(merge=float(costs["merge"]), execute=float(costs["execute"])),
         refusal=str(document.get("refusal", "")),
+        verify_required=bool(document.get("verify_required", False)),  # blame: whitelist — 旧快照没有该字段 ⇒ 按未启用 verify 处理
     )
 
 
@@ -882,6 +885,7 @@ def _plan_document(plan: SplitPlan) -> dict[str, Any]:
         "interfaces": dict(plan.interfaces),
         "recon_evidence": plan.recon_evidence,
         "refusal": plan.refusal,
+        "verify_required": plan.verify_required,
         "costs": None if plan.costs is None else {"merge": plan.costs.merge, "execute": plan.costs.execute},
         "subtasks": [
             {
@@ -895,6 +899,8 @@ def _plan_document(plan: SplitPlan) -> dict[str, Any]:
                 "partition": subtask.partition,
                 "expects": [list(pair) for pair in subtask.expects],
                 "output_fields": list(subtask.output_fields),
+                "verifies": list(subtask.verifies),
+                "check_refs": list(subtask.check_refs),
             }
             for subtask in plan.subtasks
         ],

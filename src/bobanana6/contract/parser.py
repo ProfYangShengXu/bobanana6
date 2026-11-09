@@ -995,6 +995,11 @@ def compile_bundle(document: ContractDocument, plan: SplitPlan) -> ConstraintBun
             )
         )
     for subtask in plan.subtasks:
+        # ★ verify 块不产出被 presence 判的行数据；它的可判定性来自 `check_refs`
+        #   （`core/split.py::verify_checks` 查存在性）。给它合成一条指向自己的
+        #   presence 约束只会让 bundle 里多一条永远没人跑的规则。
+        if subtask.mode == "verify":
+            continue
         if subtask.id in covered or subtask.output in covered:
             continue
         hard.append(

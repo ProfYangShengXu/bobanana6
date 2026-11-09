@@ -653,13 +653,21 @@ class Subtask:
     #:   （不是塞进 brief 的 JSON —— 那是转义后的 `\n`，实测有效的措辞必须按原样被读到）。
     #: 空 = 这份产物没声明 `coverage` ⇒ 一个字都不加（既有读数逐字不变）。
     coverage_instruction: str = ""  # external:assemble_impl —— 块提示装配点把它放进 brief。# blame: fail-closed — 缺省即"没有覆盖义务"，不凭空给一份清单
+    #: ★★ verify 块（`mode="verify"`）：被它验证的 write 块 id（至少 1 个；本轮一对一）。
+    #: 读者：`core/split.py` 的 `verify_target` / `verify_isolation` / `verify_coverage`。
+    #: 非 verify 块必须为空 —— 这是一个只对 verify 块有意义的字段，别处出现即为误用。
+    verifies: tuple[str, ...] = ()  # core:split —— verify_* 四条检查读它。# blame: fail-closed — 缺省即"不验证任何块"⇒verify 块由下面的构造期校验拒绝
+    #: ★★ verify 块要跑的契约约束 id（`bundle.hard` 里的 id，至少 1 条）。
+    #: 读者：`core/split.py::verify_checks`（存在性）与 runtime 的分发（取约束原样跑）。
+    #: "不许现编"：这里只能是契约里已经声明过的 id。
+    check_refs: tuple[str, ...] = ()  # core:split —— verify_checks 读它；runtime 按键取约束。# blame: fail-closed — 缺省即"没有断言"⇒verify 块由构造期校验拒绝
 
     def __post_init__(self) -> None:
         _require_non_empty(self.id, "Subtask.id must not be empty")
         _require_non_empty(self.output, "Subtask.output must not be empty")
-        _require(self.mode in {"read", "write"}, f"unknown subtask mode: {self.mode}")
+        _require(self.mode in {"read", "write", "verify"}, f"unknown subtask mode: {self.mode}")
         _require(
-            self.axis in {"source", "entity", "window", "field", "module", "product"},
+            self.axis in {"source", "entity", "window", "field", "module", "product", "verification"},
             f"unknown subtask axis: {self.axis}",
         )
         for ref, start, end in self.reads:
@@ -667,6 +675,32 @@ class Subtask:
             _require(
                 type(start) is int and type(end) is int and 0 <= start < end,
                 f"Subtask.reads window must satisfy 0 <= start < end, got {start!r}..{end!r}",
+            )
+        # -- verify 块的构造期约束（规格 §2）--------------------------------
+        if self.mode == "verify":
+            _require(bool(self.verifies), "verify block must name at least one verified block in Subtask.verifies")
+            _require(bool(self.check_refs), "verify block must name at least one constraint id in Subtask.check_refs")
+            for target in self.verifies:
+                _require_non_empty(target, "Subtask.verifies entries must be non-empty block ids")
+            for ref in self.check_refs:
+                _require_non_empty(ref, "Subtask.check_refs entries must be non-empty constraint ids")
+            _require(not self.reads, "verify block must not declare reads: it reads artifacts, not sources")
+            _require(not self.output_fields, "verify block must not declare output_fields: nothing it produces is ontology-mapped")
+            # 报告路径固定落在 verify/ 下（规格 §2/§5）；这也是它不进交付物的机械保证。
+            _require(
+                self.output.startswith("verify/") and len(self.output) > len("verify/"),
+                f"verify block output must live under verify/, got {self.output!r}",
+            )
+            # ★ 路径成分也要挡住：只查前缀会让 `verify/../../x.json` 把报告写到工作区外。
+            parts = Path(self.output).parts
+            _require(
+                not Path(self.output).is_absolute() and ".." not in parts,
+                f"verify block output must stay inside verify/, got {self.output!r}",
+            )
+        else:
+            _require(
+                not self.verifies and not self.check_refs,
+                "only a verify block may declare Subtask.verifies / Subtask.check_refs",
             )
 
 
@@ -697,18 +731,29 @@ class SplitPlan:
     #: ★ ③: 为什么这份计划【不扇出】（空串 = 没拒绝）。判据来自契约的声明，
     #: 不是"来源数不够"（那是代理判据，正是本块要换掉的东西）。
     refusal: str = ""  # core:split —— decision 读它（refuse_split 的判据落点）
+    #: ★★ 这份计划**曾经**带过 verify 块（由 `add_verify_blocks` 在真正追加时置真）。
+    #: 读者：`core/split.py::verify_coverage`。它让"删掉唯一一个 verify 块"仍然报红：
+    #: 块被删掉了，但这个标记不会被 `replace(plan, subtasks=...)` 顺手删掉。
+    #: 旧计划/旧夹具没有这个标记（False）⇒ 行为逐字不变。
+    verify_required: bool = False  # core:split —— verify_coverage 读它。# blame: fail-closed — 缺省 False 只为旧计划兼容；新计划由 add_verify_blocks 置真
+
+    @property
+    def worker_subtasks(self) -> tuple[Subtask, ...]:
+        """The blocks that get a worker. verify blocks are flow nodes, not workers."""
+        return tuple(block for block in self.subtasks if block.mode != "verify")
 
     @property
     def decision(self) -> str:
         """`refuse_split` / `split` / `single_agent` —— 规格 §14.4 的那三个名字。"""
         if self.refusal:
             return "refuse_split"
-        return "split" if len(self.subtasks) > 1 else "single_agent"
+        # ★ verify 块不派工：一个写块 + 一个验证者仍然是 single_agent，不是扇出。
+        return "split" if len(self.worker_subtasks) > 1 else "single_agent"
 
     @property
     def fallback(self) -> str:
         """Where a refused plan lands: the single-agent shape."""
-        return "single_agent" if len(self.subtasks) <= 1 else "none"
+        return "single_agent" if len(self.worker_subtasks) <= 1 else "none"
 
     def __post_init__(self) -> None:
         _require_non_empty(self.task_id, "SplitPlan.task_id must not be empty")
@@ -718,7 +763,8 @@ class SplitPlan:
 
     @property
     def subtask_ids(self) -> tuple[str, ...]:
-        return tuple(s.id for s in self.subtasks)
+        """Worker block ids (verify nodes are excluded: they produce no deliverable)."""
+        return tuple(s.id for s in self.worker_subtasks)
 
 
 @dataclass(frozen=True)
