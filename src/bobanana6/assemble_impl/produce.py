@@ -1229,11 +1229,29 @@ def _same_row(
 MAX_CODE_BYTES = 200_000
 
 
+def _is_file_deliverable(name: str) -> bool:
+    """Does this deliverable name denote a **workspace file** (rather than a table)?
+
+    The contract names every deliverable, but not every name is a path: ``out.csv``
+    and ``output/panel.json`` are files a block may write, while ``fix`` is the
+    answer JSON's artifact name (the product is ``rows``, not a file on disk).
+    The distinction is load-bearing because the brief renders the write region as
+    "your product must land here"; a bare word advertised as a writable path made
+    the model create that file, and the judge then read the file instead of rows.
+    """
+    text = str(name or "")
+    if not text:
+        return False
+    if "/" in text or "\\" in text:
+        return True
+    return bool(Path(text).suffix)
+
+
 def write_region(contract: TaskContract, subtask: Subtask) -> tuple[str, ...]:
     """一块能写哪些**工作区相对路径** —— 由 `partition` 决定（`#33` 的写区互斥）。
 
     * `module:<名字>` -> 那个模块声明的来源路径（每块只改自己模块内的文件）
-    * `deliverable:<路径>` -> 那份交付物自己
+    * `deliverable:<路径>` -> 那份交付物自己（**仅当名字像文件路径**；裸词 = 答案表名）
     别的 partition = 空区（不许写文件）—— ★ 空区不是"随便写"，是"没有工作区权限"。
     """
     partition = subtask.partition or ""
@@ -1241,7 +1259,12 @@ def write_region(contract: TaskContract, subtask: Subtask) -> tuple[str, ...]:
         name = partition.split(":", 1)[1]
         return tuple(sorted(source.locator for source in contract.sources if source.module == name and source.locator))
     if partition.startswith("deliverable:"):
-        return (partition.split(":", 1)[1],)
+        name = partition.split(":", 1)[1]
+        # ★ A bare word (`fix`) is the answer JSON's **artifact name**, not a workspace
+        #   file. Giving it a write region makes the brief say "your product must land
+        #   here", the model writes that file, and the judge reads the file (0 rows).
+        #   Only path-like names (`out.csv` / `output/panel.json`) are file deliverables.
+        return (name,) if _is_file_deliverable(name) else ()
     return ()
 
 
@@ -3055,6 +3078,19 @@ class LoopIOImpl(LoopIO):
                 "★ 写交付物只走 `files.write`（用它写 shell 重定向/heredoc/`tee` 会被拒）；"
                 "那一步的回执才告诉你落点。其它文件（脚本、临时文件、编译产物）用 shell 写没问题。"
             )
+        if allowed:
+            product_rule = (
+                "★ 你的**产物必须落在 `you_may_write` 里** —— 不要写到工作目录【之外】："
+                "判定器只读工作目录，写到别处等于没交。"
+            )
+        else:
+            # ★ 没有文件形式的交付区：产物就是答案 JSON 的表（与 `may_write` 一致 ——
+            #   交付物名在 `frozen_paths` 里，写成同名文件会被拒，而不是被悄悄采用）。
+            product_rule = (
+                "★ 你的产物是**答案 JSON 的 `rows`**，不是这个工作目录里的文件；"
+                "不要为交付物猜一个文件名。"
+            )
+            shell_note = ""
         return {
             "you_may_write": allowed,
             "never_write": frozen,
@@ -3062,8 +3098,7 @@ class LoopIOImpl(LoopIO):
                 "以上路径都**相对工作目录**（见 system 里的 `WORKSPACE PATH`，那里给的是绝对路径）。"
                 "`you_may_write` 里的路径**永远可以写**；"
                 + outside
-                + "★ 你的**产物必须落在 `you_may_write` 里** —— 不要写到工作目录【之外】："
-                "判定器只读工作目录，写到别处等于没交。"
+                + product_rule
                 + shell_note
                 + "路径一律用相对工作目录的写法。"
                 + (empty if not allowed else "")

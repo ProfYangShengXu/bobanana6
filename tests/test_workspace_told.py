@@ -232,6 +232,37 @@ def test_an_empty_write_region_is_described_by_the_real_rule() -> None:
     assert "不许写任何文件" in strict["rule"]
 
 
+def test_a_bare_word_deliverable_is_not_a_file_write_region() -> None:
+    """★ 裸词交付物（`fix`）是答案 JSON 的表名，不是工作区文件。
+
+    改前：`deliverable:fix` ⇒ `("fix",)`，brief 说「产物必须落在 you_may_write 里」，
+    模型把补丁脚本写进 `/testbed/fix`；块失败后 V1 把该文件当交付物读取 ⇒ 0 行。
+    改后：裸词 ⇒ 空写区；`fix` 又在 `frozen_paths` 里，写成同名文件会被具名拒。
+    """
+    from types import SimpleNamespace
+
+    from bobanana6.assemble_impl.produce import write_region
+
+    contract = SimpleNamespace(sources=())
+    bare = write_region(contract, SimpleNamespace(partition="deliverable:fix"))
+    assert bare == (), bare
+
+    path = write_region(contract, SimpleNamespace(partition="deliverable:out.csv"))
+    assert path == ("out.csv",), path
+
+    nested = write_region(contract, SimpleNamespace(partition="deliverable:output/panel.json"))
+    assert nested == ("output/panel.json",), nested
+
+
+def test_a_bare_word_deliverable_tells_the_model_the_product_is_the_answer_rows() -> None:
+    """★ 没有文件形式的交付区时，brief 必须把模型指向答案 JSON，而不是一个文件名。"""
+    entry = LoopIOImpl._write_region_entry(_RegionCase(Path("/ws"), (), ("fix",)))
+    assert entry["you_may_write"] == []
+    assert "答案 JSON 的 `rows`" in entry["rule"]
+    assert "不要为交付物猜一个文件名" in entry["rule"]
+    assert "产物必须落在 `you_may_write` 里" not in entry["rule"]
+
+
 def test_an_empty_path_in_the_region_is_not_advertised() -> None:
     """★ `partition="deliverable:"` ⇒ `write_region()` 返回 `("",)`：坏声明，但别再发给模型。
 
