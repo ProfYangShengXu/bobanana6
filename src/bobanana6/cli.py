@@ -49,6 +49,7 @@ from .assemble_impl import (
 from .contract import parse_contract_file
 from .core.capabilities import Capability, WorkerCapabilities, WorkerLimits
 from .core.model import DEFAULT_LIMITS, Budget
+from .core.plan_io import load_plan
 from .core.ports import LLMClient, OntologyPort, SourcePort
 from .decompose import BlockBudget, Decomposer, RoundBudget
 from .ontology import load_ontology_file
@@ -197,6 +198,10 @@ def build_app(args: argparse.Namespace, *, env: Mapping[str, str] | None = None)
     event_log = EventLog()
     # ★ One limiter, shared by the block's model call and the summarizer callback.
     gate = RuntimeGate(GateConfig(max_concurrent=1, default_timeout=0.0))
+    # ★ C1：外部声明的 plan 在**加载期**校验（五条），坏 plan 在这里就退出，
+    #   不会先派块再炸。不传 ⇒ `None` ⇒ 走现有分解器，逐字不变。
+    plan_path = str(getattr(args, "plan", "") or "")
+    declared_plan = load_plan(plan_path, contract) if plan_path else None
     # ★ `#43`: 继承守卫的观测目录（只落盘、不改判定）；不给 = 不观测。
     observe_dir = Path(args.observe_dir) if getattr(args, "observe_dir", "") else None
     content_checks = document.content_checks.invariants
@@ -267,6 +272,8 @@ def build_app(args: argparse.Namespace, *, env: Mapping[str, str] | None = None)
         runtime_factory=runtime_factory if parallel > 1 else None,
         # ★ C6：默认关 ⇒ 报告里不加任何字段（与今天逐字相同）。
         readings=bool(getattr(args, "readings", False)),
+        # ★ C1：不传 `--plan` ⇒ None ⇒ 现有分解器，逐字不变。
+        plan=declared_plan,
         # ★ 规格 §3：「没有验证的产物不许算完成」。生产入口强制覆盖率 —— 即使
         #   分解器一个 verify 块都没发（例如契约没有可挂的声明约束）也拒绝，不假绿。
         require_verify=True,
@@ -339,6 +346,12 @@ def _parser() -> argparse.ArgumentParser:
         help="继承守卫拒收时把「池子 + 交上来的行」落盘到这里（`#43`，只观测、不改判定）",
     )
     run.add_argument("--strategy", default="source", choices=("source", "field", "module", "single"), help="切分策略")
+    # ★ C1：外部声明的 plan（JSON）。不传 ⇒ 现有推导，逐字不变。
+    run.add_argument(
+        "--plan",
+        default="",
+        help="外部 plan 的 JSON 文件（不传 = 由内置策略推导）；加载期按五条规则校验",
+    )
     run.add_argument("--offline", action="store_true", help="不接网络：用确定性离线模型与本地源")
     run.add_argument("--offline-script", default="", help="离线脚本（JSON），用固定响应驱动")
     run.add_argument("--max-calls", type=int, default=150)

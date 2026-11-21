@@ -78,6 +78,7 @@ from ..core.model import (
     Verdict,
 )
 from ..core.ontology import validate_ontology
+from ..core.plan_io import validate_plan
 from ..core.ports import (
     Checklist,
     CoveragePort,
@@ -344,6 +345,9 @@ class Runner:
     #: ★★ C6：``summary.json`` 的读数（块级 start/end/墙钟/重试/审查 + run 级峰值并发/写锁等待）。
     #: 默认 ``False`` ⇒ 报告里**一个字节都不加**（与今天逐字相同）；开起来才写这些字段。
     readings: bool = False  # blame: whitelist — 只加报告字段，不参与任何判定
+    #: ★★ C1：外部声明的 plan（`--plan`）。``None`` ⇒ 由分解器推导（逐字不变）；
+    #: 非空 ⇒ 加载期已过 `validate_plan` 五条，`_run` 里还会再拒一次（装配点不消失）。
+    plan: SplitPlan | None = None  # blame: fail-closed — 缺省即"没有外部计划"⇒走现有推导
 
     # -- the pipeline ------------------------------------------------------ #
 
@@ -552,7 +556,20 @@ class Runner:
             #   通道（装配点建 `Decomposer` 时还不知道取回了哪几份、多大）。
             source_lines=self._source_lines(contract, snapshots),
         )
-        plan = self.decomposer.split(contract, ontology, recon)
+        # ★★ C1：外部声明的 plan（`--plan`）优先；不传 ⇒ 走现有推导，逐字不变。
+        #   加载期已经用 `validate_plan` 的五条规则拒过一遍，这里再拒一次是因为
+        #   `Runner` 也可以被直接构造（绕过 cli），判定不能在装配点消失。
+        if self.plan is not None:
+            plan = self.plan
+            plan_problems = validate_plan(plan, contract)
+            if plan_problems:
+                raise RunRefused(
+                    "plan",
+                    "; ".join(f"{problem.code}: {problem.detail}" for problem in plan_problems),
+                    tuple(problem.code for problem in plan_problems),
+                )
+        else:
+            plan = self.decomposer.split(contract, ontology, recon)
         bundle = self.constraint_source.compile(contract, plan, ontology)
         split_report = check_split(
             plan,
