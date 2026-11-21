@@ -67,6 +67,7 @@ from ..services.checks import SHELL_COMMAND_CHECK, BlockJudge
 from ..services.registry import ToolRegistry
 from ..services.textops import DEFAULT_LIMIT, MAX_LIMIT
 from ..services.trace_record import (
+    ARTIFACT_IGNORED,
     ARTIFACT_WRITE,
     MODEL_REQUEST,
     MODEL_RESPONSE,
@@ -1852,6 +1853,9 @@ class LoopIOImpl(LoopIO):
     #: ★★ `None` = **没有声明"别人的东西是哪些"** ⇒ 退回旧规则（不在写区里就拒）。
     #: 默认必须是 None（fail-closed）：一个不知道别人有什么的调用方，不该因此获得"随便写"。
     frozen_paths: tuple[str, ...] | None = None
+    #: ★ §形式主义-2：块末 diff 出、但**不登记为产物**的写区外文件（临时文件/草稿）。
+    #: 只用于事件流与报告那一行「已忽略 N 个…」；判定不读它。
+    ignored_artifacts: list[str] = field(default_factory=list)
     #: ★★ 契约声明的、**约束本块产物**的判据（`content_checks.invariants`，**原样**）。
     #:
     #: 为什么必须走到模型眼前：判据里带**规格常量**（容差 `tol`、单位、口径），
@@ -2547,6 +2551,30 @@ class LoopIOImpl(LoopIO):
         self._note_model_response(request_seq, response, None)
         return response
 
+    def _note_ignored_artifacts(self, names: Sequence[str]) -> None:
+        """§形式主义-2：写区外的旁文件只记一条「已忽略」，不判死、不登记为产物。
+
+        ★ 事件流一条 `artifact/ignored`；报告那一行由 runner 从 `last_ignored` 取。
+        判定器一个字都不读它 —— 这不是放宽任何判据，只是不再让旁文件连坐。
+        """
+        ordered = sorted({str(name) for name in names})
+        self.ignored_artifacts.extend(ordered)
+        if self.trace is not None:
+            self.trace.emit(
+                ARTIFACT_IGNORED,
+                {"files": ordered, "count": len(ordered)},
+                block_id=self.subtask.id,
+                step=self.calls,
+            )
+        if self.log is not None:
+            self.log.record(
+                kind=ARTIFACT_IGNORED,
+                task_id=self.task_id or self.subtask.id,
+                worker_id=self.subtask.id,
+                at=self.epoch(),
+                detail={"files": ordered},
+            )
+
     def _reconcile_workspace(self, candidate: Candidate, text: str) -> Candidate:
         """★ `#47` 通道 2 的对账：块**直接写/执行**出来的文件，在这里变成可追溯的产物。
 
@@ -2575,16 +2603,34 @@ class LoopIOImpl(LoopIO):
         #   别的一律放行 —— 块要能建临时文件（见 `frozen_paths` 的注记）。
         #   ★ 判定走 `services/workspace.py::may_write`：与 `files.write` / 答案 `files`
         #     是**同一个函数**，否则换个工具就换个规矩。
-        outside = [name for name in changed if not may_write(name, self.write_region, self.frozen_paths)]
-        if outside:
-            allowed = sorted({"/".join(relative_parts(name)) for name in self.write_region})
+        allowed = sorted({"/".join(relative_parts(name)) for name in self.write_region})
+        frozen = {"/".join(relative_parts(name)) for name in (self.frozen_paths or ())}
+        owned = {"/".join(relative_parts(name)) for name in self.write_region}
+        # ① frozen 命中 = 安全边界：别人的交付物 / 任务来源，硬拒（不许为了过旁文件用例放宽）。
+        hard = [
+            name
+            for name in changed
+            if "/".join(relative_parts(name)) in frozen
+            and "/".join(relative_parts(name)) not in owned
+        ]
+        if hard:
             raise CandidateFormatError(
-                f"block {self.subtask.id!r} changed {outside!r}, which is outside its write region "
-                f"{allowed!r}",
+                f"block {self.subtask.id!r} changed {hard!r}, which is someone else's path "
+                f"(frozen); its write region is {allowed!r}",
                 code="write_outside_region",
                 got=text[:200],
-                expected=f"write only inside {allowed!r}",
+                expected=f"write only inside {allowed!r}; leave frozen paths untouched",
             )
+        # ③ 其它写区外文件 = 临时文件/草稿：不登记为产物，只记一条「已忽略」。
+        ignored = [
+            name
+            for name in changed
+            if "/".join(relative_parts(name)) not in owned
+            and "/".join(relative_parts(name)) not in frozen
+        ]
+        kept = [name for name in changed if name not in set(ignored)]
+        if ignored:
+            self._note_ignored_artifacts(ignored)
 
         root = Path(self.workspace)
         # ★ 改动 A ①（通道 2）：**直接写/执行**出来的文件在块结束时过一遍分隔符判据。
@@ -2593,7 +2639,7 @@ class LoopIOImpl(LoopIO):
         def _raise(code: str, problem: str, *, expected: str = "", got: str = "") -> None:
             raise CandidateFormatError(problem, code=code, got=got, expected=expected)
 
-        for name in changed:
+        for name in kept:
             target = root / name
             if not target.is_file() or not name.lower().endswith(".csv"):
                 continue
@@ -2624,14 +2670,14 @@ class LoopIOImpl(LoopIO):
         cited = authorized[0] if authorized else ""
         provenance = list(candidate.provenance)
         files = dict(candidate.files)
-        for name in changed:
+        for name in kept:
             files[name] = root / name
             if cited:
                 provenance.append(Provenance(value_ref=f"{name}:file", snapshot_ref=cited, locator=name))
 
         artifacts = list(candidate.artifacts)
         output = self.subtask.output
-        if output in changed:
+        if output in kept:
             # ★ 交付物被直接写过 ⇒ 判定的那一份内容以**磁盘为准**，答案里那句话不算数。
             #   ★ `errors="replace"`：与 `artifact_from_disk` 同一条解码策略。严格 utf-8 会在
             #   `shell.run` 写出非 UTF-8 交付物（GBK/二进制）时抛 `UnicodeDecodeError` ——

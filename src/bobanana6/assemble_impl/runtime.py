@@ -478,6 +478,9 @@ class BlockRuntime:
         try:
             result = loop.run(task_id=self.contract.task_id, worker_id=subtask.id, messages=(), route_key=subtask.axis)
         finally:
+            # ★ §形式主义-2：块末「已忽略」的写区外文件 —— 在关掉工作区前取一次，
+            #   报告那一行由 runner 读它（判定不读）。
+            self.last_ignored = tuple(getattr(io, "ignored_artifacts", ()) or ())
             # ★ No orphan processes: the code session and every background job the
             #   block started are owned by this block and die with it.
             workspace.close()
@@ -501,6 +504,8 @@ class BlockRuntime:
     #: ★ 规格 ②：这一块结束时算出来的 cleanliness（干净 / 污染）。
     #: 它是【产物的属性】，不是块的成功/失败 —— 所以放在这里，不放进判定。
     last_cleanliness: dict[str, Any] = field(default_factory=dict)
+    #: ★ §形式主义-2：块末被具名忽略的写区外文件（报告用；判定不读）。
+    last_ignored: tuple[str, ...] = ()
 
     def _last_edit_at(self, subtask: Subtask) -> float:
         """When this block's outputs were last touched, for ``gate.is_stale``.

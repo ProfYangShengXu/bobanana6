@@ -50,6 +50,7 @@ from pathlib import Path
 from typing import Any
 
 __all__ = [
+    "ARTIFACT_IGNORED",
     "ARTIFACT_WRITE",
     "BLOCK_END",
     "BLOCK_START",
@@ -78,6 +79,9 @@ MODEL_RESPONSE = "model/response"
 TOOL_CALL = "tool/call"
 TOOL_RESULT = "tool/result"
 ARTIFACT_WRITE = "artifact/write"
+#: ★ §形式主义-2：块末 diff 出一个**不登记为产物**的写区外文件（临时文件/草稿）。
+#: 它不是失败，是一条「已忽略」的读数；报告里要写清忽略了哪几个。
+ARTIFACT_IGNORED = "artifact/ignored"
 VERIFY_REPORT = "verify/report"
 PRUNE = "prune"
 RUN_END = "run/end"
@@ -93,6 +97,7 @@ EVENT_TYPES: tuple[str, ...] = (
     TOOL_CALL,
     TOOL_RESULT,
     ARTIFACT_WRITE,
+    ARTIFACT_IGNORED,
     VERIFY_REPORT,
     PRUNE,
     RUN_END,

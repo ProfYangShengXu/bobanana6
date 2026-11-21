@@ -919,6 +919,16 @@ class Runner:
             )
         judge = runtime.last_judge
         verdict = judge.last_verdict if judge is not None and judge.last_verdict is not None else judge.admit(candidate)
+        # ★ §形式主义-2：写区外的旁文件不再连坐；但"忽略了哪几个"必须进报告（不静默）。
+        ignored = tuple(getattr(runtime, "last_ignored", ()) or ())
+        if ignored:
+            verdict = replace(
+                verdict,
+                evidence={
+                    **verdict.evidence,
+                    "artifact_ignored": f"已忽略 {len(ignored)} 个写区外文件：{', '.join(ignored)}",
+                },
+            )
         if gaps:
             # ★★ 它自己的产物决定了成败，但"这一条是从缺输入那一步开始降级的"必须留下痕迹 ——
             #   否则报告看起来一切正常（`exit` 里没有门了，`input_gaps` 就是那条痕迹）。
