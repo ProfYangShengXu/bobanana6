@@ -512,10 +512,6 @@ class BoundWorkspace:
                     example=f"files.write path='{first}' content='...'",
                 )
             )
-        if self.reject_redundant_prefix and normalized not in allowed:
-            problem = self._redundant_prefix_problem(path)
-            if problem:
-                raise error(f"block may not {verb} {normalized!r}: {problem}")
         if may_write(path, self.write_region, self.frozen_paths):
             return
         first = sorted(allowed)[0] if allowed else "<your output>"
@@ -533,6 +529,24 @@ class BoundWorkspace:
         if self.root is None:
             return ""
         return Path(self.root).name
+
+    def _strip_owner_prefix(self, path: str) -> tuple[str, str | None]:
+        """§形式主义③：路径第一段恰好是工作目录名 ⇒ 去掉它继续写（回执记原样）。
+
+        写区里的路径**不剥**（根目录恰好叫 `output`、而交付物就是 `output/x.csv` 时，
+        剥了反而错）。frozen 的判定在这之前（`_check_region` 收到原始路径），安全边界不变。
+        """
+        if not self.reject_redundant_prefix:
+            return path, None
+        parts = relative_parts(path)
+        normalized = "/".join(parts)
+        allowed = {"/".join(relative_parts(entry)) for entry in self.write_region}
+        if normalized in allowed:
+            return path, None
+        owner = self._owner_name()
+        if not owner or len(parts) < 2 or parts[0] != owner:
+            return path, None
+        return "/".join(parts[1:]), normalized
 
     def _redundant_prefix_problem(self, path: str) -> str:
         """``path`` 把工作目录自己的名字又写了一遍时的拒收理由（``""`` = 没问题）。
@@ -590,6 +604,7 @@ class BoundWorkspace:
                 "limit for one call -- write the file in several calls (append=true)"
             )
         self._check_region(path)
+        path, corrected_from = self._strip_owner_prefix(path)
         self._note()
         root = self._require_root()
         target = self._inside(root, path)
@@ -603,7 +618,10 @@ class BoundWorkspace:
         mode = "a" if append else "w"
         with target.open(mode, encoding="utf-8") as handle:
             handle.write(content)
-        return _written(root, target)
+        receipt = _written(root, target)
+        if corrected_from is not None:
+            receipt["path_corrected_from"] = corrected_from
+        return receipt
 
     def read(
         self,
@@ -644,6 +662,7 @@ class BoundWorkspace:
         door to a frozen path even when the name looks allowed.
         """
         self._check_region(path, verb="read", error=ReadOutsideRegion)
+        path, corrected_from = self._strip_owner_prefix(path)
         root = self._require_root()
         target = self._inside(root, path)
         # ★ realpath re-check（同一条 `may_write`，判的是**真实相对路径**）。
@@ -658,12 +677,15 @@ class BoundWorkspace:
             # this is not a broken shell. Same reasoning as `patch_edits`.
             raise WorkspaceError(f"cannot read {path!r}: it is not valid UTF-8 text ({exc})") from None
         window = line_window(text, offset=offset, limit=limit)
-        return {
+        receipt = {
             "path": _normalized(path),
             "bytes": len(raw),
             "sha256": hashlib.sha256(raw).hexdigest(),
             **dict(window),
         }
+        if corrected_from is not None:
+            receipt["path_corrected_from"] = corrected_from
+        return receipt
 
     def patch(self, path: str, old_string: str, new_string: str, replace_all: bool = False) -> Mapping[str, Any]:
         """Exact text replacement; a non-unique match is refused (Hermes `patch`)."""
@@ -672,6 +694,7 @@ class BoundWorkspace:
         if not isinstance(new_string, str):
             raise WorkspaceError(f"new_string must be text, got {type(new_string).__name__}")
         self._check_region(path)
+        path, corrected_from = self._strip_owner_prefix(path)
         self._note()
         root = self._require_root()
         target = self._inside(root, path)
@@ -702,7 +725,10 @@ class BoundWorkspace:
         self.write_budget.note_write(path)
         self.write_budget.note_bytes(max(0, delta))
         target.write_text(text.replace(old_string, new_string), encoding="utf-8")
-        return {**_written(root, target), "replacements": replacements}
+        receipt = {**_written(root, target), "replacements": replacements}
+        if corrected_from is not None:
+            receipt["path_corrected_from"] = corrected_from
+        return receipt
 
     def patch_edits(self, path: str, edits: Any) -> Mapping[str, Any]:
         """★ 定点修改（多条）：每条对【原文件】匹配、唯一、互不重叠，整体原子。

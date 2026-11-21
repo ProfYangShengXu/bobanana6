@@ -44,16 +44,15 @@ def _workspace(root: Path, write_region: tuple[str, ...] = (), frozen_paths: tup
 # --------------------------------------------------------------------------- #
 
 
-def test_a_path_that_repeats_the_workspace_basename_is_refused_by_name(tmp_path: Path) -> None:
+def test_a_path_that_repeats_the_workspace_basename_is_folded(tmp_path: Path) -> None:
+    """§形式主义③：多写一层工作目录名不再拒收 —— 剥掉它继续写，回执记原样。"""
     root = tmp_path / "workspace"
     workspace = _workspace(root, write_region=("out.md",))
-    with pytest.raises(WriteOutsideRegion) as error:
-        workspace.write("workspace/out.md", "x")
-    message = str(error.value)
-    assert "block may not write 'workspace/out.md'" in message, message
-    assert "you are already inside the working directory" in message, message
-    assert "the path you want is 'out.md'" in message, message
-    assert not root.exists()  # 拒就是拒，一个字节都不落盘
+    written = workspace.write("workspace/out.md", "x")
+    assert written["path"] == "out.md", written
+    assert written["path_corrected_from"] == "workspace/out.md", written
+    assert (root / "out.md").read_text(encoding="utf-8") == "x"
+    assert not (root / "workspace").exists()
 
 
 def test_the_correct_path_without_the_prefix_is_written(tmp_path: Path) -> None:
@@ -72,11 +71,9 @@ def test_the_correct_path_without_the_prefix_is_written(tmp_path: Path) -> None:
 def test_the_rule_is_computed_from_this_deployments_own_basename(tmp_path: Path) -> None:
     root = tmp_path / "run-7c3a"  # 目录名与 "workspace" 毫无关系
     workspace = _workspace(root, write_region=("out.md",))
-    with pytest.raises(WriteOutsideRegion) as error:
-        workspace.write("run-7c3a/out.md", "x")
-    message = str(error.value)
-    assert "block may not write 'run-7c3a/out.md'" in message, message
-    assert "the path you want is 'out.md'" in message, message
+    written = workspace.write("run-7c3a/out.md", "x")
+    assert written["path"] == "out.md", written
+    assert written["path_corrected_from"] == "run-7c3a/out.md", written
     # 反例：`workspace` 只是路径中间/后面的一段 ⇒ 与目录名无关，不得误伤
     workspace.write("notes/workspace/x.md", "fine")
     assert (root / "notes" / "workspace" / "x.md").is_file()
@@ -125,16 +122,14 @@ def test_turning_the_guard_off_lets_the_prefixed_path_through(tmp_path: Path) ->
 # --------------------------------------------------------------------------- #
 
 
-def test_the_read_side_refuses_the_same_prefix_and_keeps_its_own_name(tmp_path: Path) -> None:
+def test_the_read_side_folds_the_same_prefix(tmp_path: Path) -> None:
     root = tmp_path / "workspace"
     workspace = _workspace(root, write_region=("out.md",))
     workspace.write("output/out.md", "content")
-    with pytest.raises(ReadOutsideRegion) as error:
-        workspace.read("workspace/output/out.md")
-    message = str(error.value)
-    assert "block may not read 'workspace/output/out.md'" in message, message
-    assert "the path you want is 'output/out.md'" in message, message
-    assert not isinstance(error.value, WriteOutsideRegion)
+    page = workspace.read("workspace/output/out.md")
+    assert page["path"] == "output/out.md", page
+    assert page["path_corrected_from"] == "workspace/output/out.md", page
+    assert page["lines"][0]["text"] == "content"
 
 
 def test_shell_workdir_repeats_the_basename_is_refused_the_same_way(tmp_path: Path) -> None:
