@@ -1364,8 +1364,17 @@ def _file_payloads(
         path = normalized
         total += len(content.encode("utf-8"))
         if total > MAX_CODE_BYTES:
-            # guard: safety
-            reject("files_too_large", f"the files payload exceeds {MAX_CODE_BYTES} bytes")
+            # guard: safety（硬拦不变）——但**逃生口必须点名**：先落盘、答案里指过去。
+            reject(
+                "files_too_large",
+                f"the files payload is {total} bytes, over the {MAX_CODE_BYTES}-byte limit for one answer; "
+                'write it with files.write(append=true) first, then send files: {"<path>": ""} '
+                "to point at the file already on disk",
+                expected=(
+                    'files: {"<workspace-relative path>": ""} after the file is already on disk '
+                    "(files.write with append=true for each chunk)"
+                ),
+            )
         out[path] = content
     return out
 

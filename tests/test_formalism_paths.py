@@ -93,3 +93,22 @@ def test_shell_redirect_and_files_share_one_normalizer(tmp_path: Path) -> None:
     assert workspace_relative_path(target, tmp_path / "ws") == _workspace_relative_target(
         target, tmp_path / "ws"
     )
+
+
+# --------------------------------------------------------------------------- #
+# ⑤ files 总量超限：硬拦不变，但要点名 append 逃生口
+# --------------------------------------------------------------------------- #
+
+from bobanana6.assemble_impl.produce import MAX_CODE_BYTES
+
+
+def test_a_too_large_files_payload_names_the_append_escape(tmp_path: Path) -> None:
+    big = "x" * (MAX_CODE_BYTES + 1)
+    with pytest.raises(CandidateFormatError) as refused:
+        _parse({"out/big.py": big}, root=tmp_path)
+    feedback = refused.value.feedback()
+    assert feedback["code"] == "files_too_large"
+    assert str(MAX_CODE_BYTES + 1) in feedback["problem"], feedback
+    assert str(MAX_CODE_BYTES) in feedback["problem"], feedback
+    assert "append=true" in feedback["problem"], feedback
+    assert "files:" in feedback["expected"], feedback
