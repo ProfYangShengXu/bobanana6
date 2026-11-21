@@ -278,6 +278,8 @@ def build_app(args: argparse.Namespace, *, env: Mapping[str, str] | None = None)
         check_first=bool(getattr(args, "check_first", False)),
         # ★ C5：默认 0 ⇒ 失败即终态；>0 才有界反思（内部再封顶 2）。
         reflect=max(0, int(getattr(args, "reflect", 0))),
+        # ★ C7：默认关 ⇒ 不比较候选、不写 keep.txt、不多一次调用。
+        floor=bool(getattr(args, "floor", False)),
         # ★ 规格 §3：「没有验证的产物不许算完成」。生产入口强制覆盖率 —— 即使
         #   分解器一个 verify 块都没发（例如契约没有可挂的声明约束）也拒绝，不假绿。
         require_verify=True,
@@ -395,6 +397,12 @@ def _parser() -> argparse.ArgumentParser:
         type=int,
         default=0,
         help="块失败后最多反思几轮（默认 0 = 不反思；内部封顶 2，同签名立即停）",
+    )
+    # ★ C7：地板选择。默认关 ⇒ 候选直接采用，不写 keep.txt。
+    run.add_argument(
+        "--floor",
+        action="store_true",
+        help="候选按「过了哪些断言」比较，换写法但不增断言记 drop（默认关）",
     )
     return parser
 

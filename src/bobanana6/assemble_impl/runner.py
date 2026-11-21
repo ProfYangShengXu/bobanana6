@@ -51,6 +51,7 @@ from ..core.capabilities import BlockSpec, Capability, WorkerCapabilities
 from ..core.checkers import check_kind
 from ..core.checkers.base import CheckContext
 from ..core.consist import ConsistencyReport, check_consistency
+from ..core.floor import Attempt, render_keep, select
 from ..core.kernel import compare_across, converge
 from ..core.model import (
     DEFAULT_LIMITS,
@@ -257,6 +258,15 @@ class _BlockOutcome:
     retries: int = 0  # blame: whitelist — 只进报告，不参与判定
 
 
+def _passed_checks(bundle: ConstraintBundle, runtime: BlockRuntime) -> frozenset[str]:
+    """The hard-constraint ids this attempt actually passed (for the floor)."""
+    ids = {constraint.id for constraint in bundle.hard}
+    verdict = getattr(getattr(runtime, "last_judge", None), "last_verdict", None)
+    if verdict is None:
+        return frozenset()
+    return frozenset(ids - set(verdict.failed))
+
+
 def _readings_row(
     *,
     started_at: float,
@@ -385,6 +395,8 @@ class Runner:
     check_first: bool = False  # blame: fail-closed — 缺省关，保持既有行为逐字不变
     #: ★★ C5：有界反思轮数。``0`` = 失败即终态（默认，逐字不变）；最多 2 轮。
     reflect: int = 0  # blame: fail-closed — 缺省 0，保持既有行为逐字不变
+    #: ★★ C7：地板选择。默认关 ⇒ 不比较候选、不写 keep.txt、不多一次调用。
+    floor: bool = False  # blame: fail-closed — 缺省关，保持既有行为逐字不变
 
     # -- the pipeline ------------------------------------------------------ #
 
@@ -926,6 +938,7 @@ class Runner:
         toolset: Any,
         runtime: BlockRuntime,
         dag_subtasks: tuple[Subtask, ...],
+        attempts: list[Attempt] | None = None,  # blame: whitelist — C7 只在开关打开时收集
     ) -> tuple[Candidate, Subtask, int, str]:
         """Run one block, reflecting at most ``min(reflect, 2)`` times on failure.
 
@@ -946,11 +959,27 @@ class Runner:
                     self.budget,
                     dag_subtasks=dag_subtasks,
                 )
+                if attempts is not None:
+                    attempts.append(
+                        Attempt(
+                            index=len(attempts),
+                            passed=_passed_checks(bundle, runtime),
+                            total=len(bundle.hard),
+                        )
+                    )
                 return candidate, subtask, reflections, last_signature
             except BlockDeclined:
                 # ★ 拒答是第三种合法出口，不是失败：C5 不反思它。
                 raise
             except BlockRuntimeError as retryable:
+                if attempts is not None:
+                    attempts.append(
+                        Attempt(
+                            index=len(attempts),
+                            passed=_passed_checks(bundle, runtime),
+                            total=len(bundle.hard),
+                        )
+                    )
                 signature = self._failure_signature(retryable, runtime=runtime)
                 limit = max(0, min(self.reflect, 2))
                 if reflections >= limit or signature == last_signature:
@@ -1018,6 +1047,22 @@ class Runner:
         except (OSError, subprocess.SubprocessError):
             return ""
         return completed.stdout.strip()[:8000]
+
+    def _write_keep(self, block_id: str, decision: Any) -> None:
+        """Append this block's floor decision to ``<report_dir>/keep.txt``.
+
+        The decision is evidence, not judgment: a failure to write it must not
+        take the block down (same discipline as the trace mirror).
+        """
+        if self.report_dir is None:
+            return
+        try:
+            path = Path(self.report_dir) / "keep.txt"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("a", encoding="utf-8") as stream:
+                stream.write(render_keep(block_id, decision))
+        except OSError:
+            return
 
     # -- one block -> one outcome -> serial merge --------------------------- #
 
@@ -1089,6 +1134,7 @@ class Runner:
             handoffs,
         )
         reflections = 0
+        floor_attempts: list[Attempt] = []
         try:
             candidate, subtask, reflections, _last_signature = self._run_block_with_reflection(
                 subtask,
@@ -1097,6 +1143,7 @@ class Runner:
                 toolset=toolset,
                 runtime=runtime,
                 dag_subtasks=tuple(plan.subtasks),
+                attempts=floor_attempts if self.floor else None,
             )
         except BlockDeclined as declined:
             declined_detail: dict[str, Any] = {"exit": declined.exit_reason, "declined": True}
@@ -1187,6 +1234,9 @@ class Runner:
             )
         judge = runtime.last_judge
         verdict = judge.last_verdict if judge is not None and judge.last_verdict is not None else judge.admit(candidate)
+        if self.floor and floor_attempts:
+            # ★ C7：候选按「过了哪些断言」比较；换写法但不增断言 ⇒ 记 drop。
+            self._write_keep(subtask.id, select(floor_attempts))
         # ★ §形式主义-2：写区外的旁文件不再连坐；但"忽略了哪几个"必须进报告（不静默）。
         ignored = tuple(getattr(runtime, "last_ignored", ()) or ())
         if ignored:
