@@ -1,0 +1,49 @@
+# 单批 AOCI 作者化契约（bb6 自举用；由 tools/aoci_selfhost.py 按批渲染占位符）。
+#
+# 占位符：__N__ 批次号 / __K__ 本 chunk 文件数 / __MATERIALS__ / __PY__ / __CHECK__
+#         __BATCH__ / __ONLY__。除这四个路径外，跑法不改壳。
+task_id: aoci-batch-__N__
+goal: |
+  读 sources 里的 materials（本 chunk 的 __K__ 个源文件，已带行号/截断说明），
+  为每个文件写一条 AOCI Entry（zh-CN），只把条目作为答案的 rows 交回来。
+  不写文件、不改任何源码、不写 aoci.*.txt。
+version: 1
+
+sources:
+  - {ref: materials, locator: __MATERIALS__}
+
+deliverables:
+  - name: entries.json
+    schema: {summary: str}
+
+constraints:
+  hard:
+    - id: E-schema
+      kind: execution
+      target: entries.json
+      spec:
+        command: "__PY__ __CHECK__ --batch __BATCH__ --entries entries.json --only __ONLY__ --tags __TAGS__"
+        expect_stdout: ENTRIES_OK
+      rationale: "候选覆盖 + 单行结构 + F/R/A/S 配额，确定性检查"
+
+limits: {max_rounds: 4}
+
+notes: |
+  只做两步：
+  ① sources.read {ref:"materials", offset:0, limit:1000} —— 一次读完整份素材；
+  ② 直接回答下面的 JSON（不要调用 files.write/shell/files.read/check.local）。
+
+  答案形状（ref 固定 "materials"）：
+  {"ref": "materials",
+   "columns": [{"name":"summary","dtype":"str"}],
+   "rows": [{"summary":"已写 N 条"}],
+   "files": {"entries.json": "<把下面 entries 对象序列化后的字符串>"},
+   "done": true}
+  ★ files 的值必须是**字符串**（整个 JSON 再转义一次），不是对象。
+  ★ 不要用 final 包裹；直接给这个对象。
+
+  entries 对象（作为上面 files 的字符串内容）：
+  {"entries":[{"path":"<候选 path 逐字>","F":"职责≤160字","R":"code:路径 或 -",
+               "A":"符号名 或 -","S":"防错事实≤200字"}]}
+  每个候选 path 恰好一条；F 写职责不写函数清单；R 最多 8 项；S 在 C>=7 时不许为 -；
+  字段里不要出现竖线 |。

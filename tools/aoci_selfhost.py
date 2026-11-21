@@ -1,0 +1,477 @@
+#!/usr/bin/env python3
+"""Self-host bb6's AOCI index: maintain -> author (bb6) -> submit -> check.
+
+One machine-issued batch is authored by one or more **independent bb6 runs**
+(chunks), merged into a single `entries.json`, and submitted **once**. That keeps
+the machine contract ("one full batch per update") while staying inside the
+model's context: each chunk embeds a truncated view of a few source files.
+
+Everything that can be deterministic is: tags, anchors/quotas, candidate
+coverage, submit validation. The model only writes F/R/A/S in zh-CN.
+
+Usage:
+  python tools/aoci_selfhost.py --once          # process the current .aoci/batch.json
+  python tools/aoci_selfhost.py                 # loop until no candidates / 25 batches
+  python tools/aoci_selfhost.py --dry-run       # author + local check, no submit
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+REPO = Path(__file__).resolve().parents[1]
+PY = Path(sys.executable)
+TOOLS = REPO / "tools"
+RUNS = REPO / ".aoci" / "runs"
+BATCH_FILE = REPO / ".aoci" / "batch.json"
+CONTRACT_TEMPLATE = REPO / "contracts" / "aoci-batch.yaml"
+ONTOLOGY = REPO / "contracts" / "aoci-ontology.yaml"
+MCP_CLIENT = TOOLS / "aoci_mcp.py"
+CHECK = TOOLS / "check_entries.py"
+
+ENV = {
+    "BOBANANA6_BASE_URL": "http://172.17.0.1:8800/v1",
+    "BOBANANA6_API_KEY": "sk-local-cuhk",
+    "BOBANANA6_MODEL": "glm-5.3-flash",
+    "BOBANANA6_TIMEOUT_S": "200",
+}
+
+A_DICT = {
+    "C": "共享基础", "E": "入口边界", "A": "应用编排", "D": "领域逻辑", "K": "算法计算",
+    "M": "中间件", "P": "持久化", "I": "集成适配", "R": "运行基础", "L": "库与SDK",
+    "F": "声明配置", "O": "运维交付", "T": "测试验证", "S": "文档规范", "X": "开发工具", "Z": "其他",
+}
+B_DICT = {
+    "G": "跨域通用", "U": "用户交互", "B": "核心业务", "D": "数据状态", "I": "身份权限",
+    "N": "网络协议", "M": "消息事件", "S": "安全隐私", "C": "配置策略", "O": "可观测性",
+    "R": "可靠性恢复", "P": "性能资源", "W": "流程调度", "A": "分析智能", "H": "硬件设备",
+    "L": "本地化", "V": "构建发布", "Q": "质量保障", "E": "扩展插件", "Z": "其他",
+}
+
+
+def tag_hints(path: str, expected_e: str) -> str:
+    """Deterministic A+B+C+E for one file (E comes from the machine batch)."""
+    lower = path.lower()
+    if lower.startswith("tests/") or "/test_" in lower or lower.endswith(("_test.py",)):
+        a, b, c = "T", "Q", 6
+    elif lower.startswith("tools/"):
+        a, b, c = "X", "Q", 6
+    elif lower.startswith("contracts/") or lower in {"pyproject.toml", ".gitignore", ".gitattributes"}:
+        a, b, c = "F", "C", 5
+    elif lower.startswith("examples/"):
+        a, b, c = "T", "Q", 4
+    elif lower.startswith("acceptance/"):
+        a, b, c = "T", "Q", 5
+    elif lower.startswith("docs/") or lower.endswith(".md"):
+        a, b, c = "S", "G", 5
+    elif lower.endswith(("cli.py", "__main__.py")):
+        a, b, c = "E", "G", 9
+    elif "/core/" in lower:
+        a, b, c = "C", "G", 9
+    elif "/agentloop/" in lower:
+        a, b, c = "R", "W", 8
+    elif "/assemble_impl/" in lower:
+        a, b, c = "A", "W", 8
+    elif "/adapters/" in lower:
+        a, b, c = "I", "N", 7
+    elif "/services/" in lower:
+        a, b, c = "M", "G", 7
+    elif "/decompose/" in lower or "/contract/" in lower or "/ontology/" in lower:
+        a, b, c = "D", "G", 7
+    elif "/sources/" in lower:
+        a, b, c = "I", "N", 7
+    elif "/report/" in lower:
+        a, b, c = "M", "G", 6
+    elif lower.endswith((".yaml", ".yml", ".json", ".toml")):
+        a, b, c = "F", "C", 5
+    else:
+        a, b, c = "Z", "G", 5
+    e = (expected_e or "T").strip().upper()
+    if e not in {"L", "M", "S", "T"}:
+        e = "T"
+    return f"{a}{b}{c}{e}"
+
+
+def _read_head(path: Path, cap: int) -> str:
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError as exc:
+        return f"(cannot read: {exc})"
+    if len(text) > cap:
+        # keep the head and a short tail so the entry can still name the end of a file
+        head = text[: cap - 800]
+        tail = text[-600:]
+        return f"{head}\n... (truncated, {len(text)} chars total) ...\n{tail}"
+    return text
+
+
+def chunk_candidates(candidates: list[dict[str, Any]], *, chars: int, files: int) -> list[list[dict[str, Any]]]:
+    chunks: list[list[dict[str, Any]]] = []
+    current: list[dict[str, Any]] = []
+    size = 0
+    for candidate in candidates:
+        path = REPO / str(candidate["path"])
+        file_size = path.stat().st_size if path.is_file() else 0
+        cost = min(file_size, 2600) + 400
+        if current and (size + cost > chars or len(current) >= files):
+            chunks.append(current)
+            current, size = [], 0
+        current.append(candidate)
+        size += cost
+    if current:
+        chunks.append(current)
+    return chunks
+
+
+def render_materials(chunk: list[dict[str, Any]], number: int, total: int) -> str:
+    lines = [
+        f"# AOCI 素材 · batch chunk {number}/{total}",
+        "# 每个文件给出：path / E 档 / sha256 / 截断后的正文。",
+        "# A/B/C 标签由壳预判（不用你写）；你只写 F/R/A/S。",
+        f"# 标签字典：A={A_DICT}；B={B_DICT}；C=9最高..1最低。",
+        f"# 整份素材只有这些行（{sum(len(_read_head(REPO / str(c['path']), 2600).splitlines()) for c in chunk) + 4 * len(chunk)} 行左右）：",
+        "#   一次读完：sources.read {ref:'materials', offset:0, limit:1000}；不要分段读、不要 grep。",
+        "#   读完所有文件后再用一次 files.write 写 entries.json；中间不要写占位符。",
+        "",
+    ]
+    for candidate in chunk:
+        path = str(candidate["path"])
+        lines.append(f"=== path: {path}")
+        lines.append(f"=== expected_e: {candidate.get('expected_e')}")
+        lines.append(f"=== sha256: {candidate.get('source_sha256')}")
+        lines.append(_read_head(REPO / path, 2600).rstrip())
+        lines.append("")
+    return "\n".join(lines)
+
+
+def render_contract(*, number: int, count: int, materials: Path, only: str, tags: Path) -> str:
+    template = CONTRACT_TEMPLATE.read_text(encoding="utf-8")
+    replacements = {
+        "__N__": str(number),
+        "__K__": str(count),
+        "__MATERIALS__": str(materials),
+        "__PY__": str(PY),
+        "__CHECK__": str(CHECK),
+        "__BATCH__": str(BATCH_FILE),
+        "__ONLY__": only,
+        "__TAGS__": str(tags),
+    }
+    for key, value in replacements.items():
+        template = template.replace(key, value)
+    return template
+
+
+def run_bb6(run_dir: Path, task_file: Path, *, timeout: int = 2400) -> tuple[int, str, float]:
+    run_dir.mkdir(parents=True, exist_ok=True)
+    workspace = run_dir / "workspace"
+    workspace.mkdir(exist_ok=True)
+    out = run_dir / "reports"
+    snapshots = run_dir / "snapshots"
+    log = run_dir / "bb6.log"
+    env = os.environ.copy()
+    env.update(ENV)
+    env["PYTHONPATH"] = str(REPO / "src") + os.pathsep + env.get("PYTHONPATH", "")
+    command = [
+        str(PY), "-m", "bobanana6.cli", "run", str(task_file),
+        "--ontology", str(ONTOLOGY),
+        "--out", str(out),
+        "--snapshots", str(snapshots),
+        "--workspace", str(workspace),
+        "--strategy", "single",
+        "--max-calls", "60",
+        "--max-wall-s", "1200",
+        "--max-output", "8192",
+        "--context-length", "32768",
+    ]
+    started = time.monotonic()
+    try:
+        with log.open("w", encoding="utf-8") as stream:
+            completed = subprocess.run(
+                command, cwd=str(REPO), env=env, stdout=stream, stderr=subprocess.STDOUT,
+                timeout=timeout, check=False,
+            )
+        rc = completed.returncode
+    except subprocess.TimeoutExpired:
+        rc = 124
+    return rc, log.read_text(encoding="utf-8", errors="replace"), time.monotonic() - started
+
+
+def trace_totals(workspace: Path) -> dict[str, int]:
+    totals = {"requests": 0, "tokens": 0}
+    events = workspace / ".bb6" / "trace" / "events.jsonl"
+    if not events.is_file():
+        return totals
+    for line in events.read_text(encoding="utf-8", errors="replace").splitlines():
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if event.get("type") == "run/end":
+            payload = event.get("payload") or {}
+            totals["requests"] = int(payload.get("requests") or 0)
+            totals["tokens"] = int(payload.get("tokens") or 0)
+    return totals
+
+
+def run_check(run_dir: Path, *, batch: Path, entries: Path, only: str, tags: Path) -> tuple[bool, str]:
+    command = [
+        str(PY), str(CHECK), "--batch", str(batch), "--entries", str(entries),
+        "--only", only, "--tags", str(tags),
+    ]
+    completed = subprocess.run(command, cwd=str(run_dir), capture_output=True, text=True, check=False)
+    return completed.returncode == 0, (completed.stdout + completed.stderr).strip()
+
+
+def author_chunk(
+    candidates: list[dict[str, Any]], *, number: int, chunk_index: int, chunk_total: int,
+    chars: int, files: int,
+) -> tuple[list[dict[str, str]], dict[str, Any]]:
+    chunk_dir = RUNS / f"batch-{number:02d}" / f"chunk-{chunk_index:02d}"
+    shutil.rmtree(chunk_dir, ignore_errors=True)
+    chunk_dir.mkdir(parents=True)
+    materials = chunk_dir / "materials.txt"
+    materials.write_text(render_materials(candidates, chunk_index, chunk_total), encoding="utf-8")
+    tags = {str(candidate["path"]): tag_hints(str(candidate["path"]), str(candidate.get("expected_e") or "")) for candidate in candidates}
+    tags_path = chunk_dir / "tags.json"
+    tags_path.write_text(json.dumps(tags, ensure_ascii=False, indent=2), encoding="utf-8")
+    only = ",".join(str(candidate["path"]) for candidate in candidates)
+    task_file = chunk_dir / "task.yaml"
+    task_file.write_text(
+        render_contract(number=number, count=len(candidates), materials=materials, only=only, tags=tags_path),
+        encoding="utf-8",
+    )
+
+    reading: dict[str, Any] = {"chunk": chunk_index, "files": len(candidates), "rounds": 0}
+    for attempt in range(1, 3):
+        reading["rounds"] = attempt
+        rc, _log, wall = run_bb6(chunk_dir / f"try-{attempt}", task_file)
+        workspace_entries = chunk_dir / f"try-{attempt}" / "workspace" / "entries.json"
+        reading.update({"rc": rc, "wall_s": round(wall, 1), **trace_totals(chunk_dir / f"try-{attempt}" / "workspace")})
+        if rc != 0 or not workspace_entries.is_file():
+            reading["error"] = f"bb6 rc={rc}" if rc else "entries.json missing"
+            continue
+        candidates_entries = json.loads(workspace_entries.read_text(encoding="utf-8"))
+        raw_file = chunk_dir / f"try-{attempt}" / "entries.raw.json"
+        raw_file.write_text(json.dumps(candidates_entries, ensure_ascii=False, indent=2), encoding="utf-8")
+        ok, detail = run_check(
+            chunk_dir, batch=BATCH_FILE, entries=raw_file, only=only, tags=tags_path
+        )
+        reading["local_check"] = detail.splitlines()[-1] if detail else ""
+        if ok:
+            return [entry for entry in candidates_entries.get("entries", []) if isinstance(entry, dict)], reading
+        reading["error"] = detail
+        # keep the failed attempt for diagnosis; the next attempt gets a fresh dir/model sample
+    return [], reading
+
+
+def compose_entry(path: str, tags: str, fields: dict[str, Any]) -> str:
+    def clean(name: str) -> str:
+        value = str(fields.get(name) or "").strip().replace("|", "／")
+        return value
+
+    return (
+        f"{path}[{tags}]: F:{clean('F')} | R:{clean('R') or '-'} | "
+        f"A:{clean('A') or '-'} | S:{clean('S') or '-'}"
+    )
+
+
+def process_batch(number: int, *, chars: int, files: int, dry_run: bool) -> dict[str, Any]:
+    batch = json.loads(BATCH_FILE.read_text(encoding="utf-8"))
+    summary = batch.get("authoring_batch") or {}
+    candidates = [candidate for candidate in (batch.get("candidates") or []) if isinstance(candidate, dict)]
+    identity = str(summary.get("batch_identity") or "")
+    reading: dict[str, Any] = {
+        "batch": number,
+        "batch_identity": identity,
+        "included": summary.get("included"),
+        "remaining": summary.get("remaining"),
+        "chunks": 0,
+        "accepted": 0,
+        "requests": 0,
+        "tokens": 0,
+        "wall_s": 0.0,
+        "repair_rounds": 0,
+    }
+    if not candidates:
+        return reading
+
+    chunks = chunk_candidates(candidates, chars=chars, files=files)
+    collected: dict[str, dict[str, Any]] = {}
+    chunk_readings = []
+    for index, chunk in enumerate(chunks, start=1):
+        entries, chunk_reading = author_chunk(
+            chunk, number=number, chunk_index=index, chunk_total=len(chunks), chars=chars, files=files
+        )
+        chunk_readings.append(chunk_reading)
+        reading["requests"] += int(chunk_reading.get("requests") or 0)
+        reading["tokens"] += int(chunk_reading.get("tokens") or 0)
+        reading["wall_s"] += float(chunk_reading.get("wall_s") or 0.0)
+        for entry in entries:
+            collected[str(entry["path"])] = entry
+        if len(entries) < len(chunk):
+            reading.setdefault("failed_chunks", []).append(
+                {"chunk": index, "expected": len(chunk), "got": len(entries), "error": chunk_reading.get("error")}
+            )
+    reading["chunks"] = len(chunks)
+    reading["chunk_runs"] = chunk_readings
+
+    tags = {
+        str(candidate["path"]): tag_hints(str(candidate["path"]), str(candidate.get("expected_e") or ""))
+        for candidate in candidates
+    }
+    final_entries = []
+    for candidate in candidates:
+        path = str(candidate["path"])
+        entry = collected.get(path)
+        if entry is None:
+            continue
+        final_entries.append(
+            {
+                "object_ref": candidate.get("object_ref") or f"code:{path}",
+                "path": path,
+                "candidate_id": candidate.get("candidate_id"),
+                "source_sha256": candidate.get("source_sha256"),
+                "entry": entry.get("entry") or compose_entry(path, tags[path], entry),
+            }
+        )
+    batch_dir = RUNS / f"batch-{number:02d}"
+    batch_dir.mkdir(parents=True, exist_ok=True)
+    entries_file = batch_dir / "entries.json"
+    entries_file.write_text(
+        json.dumps({"batch_identity": identity, "entries": final_entries}, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    reading["accepted"] = len(final_entries)
+    reading["entries_file"] = str(entries_file)
+    reading["complete"] = len(final_entries) == len(candidates)
+
+    if dry_run or not reading["complete"]:
+        reading["submitted"] = False
+        return reading
+
+    # submit once, then at most one repair of the same full batch
+    for repair_round in range(2):
+        reading["repair_rounds"] = repair_round
+        completed = subprocess.run(
+            [str(PY), str(MCP_CLIENT), "submit", "--entries", str(entries_file), "--batch", str(BATCH_FILE)],
+            cwd=str(REPO), capture_output=True, text=True, check=False,
+        )
+        output = (completed.stdout + completed.stderr).strip()
+        (batch_dir / f"submit-{repair_round}.out").write_text(output, encoding="utf-8")
+        reading["submit_rc"] = completed.returncode
+        reading["submitted"] = completed.returncode == 0
+        if completed.returncode == 0:
+            break
+        if "repair_required" not in output and "repair" not in output.lower():
+            break
+    return reading
+
+
+def aoci_check() -> dict[str, Any]:
+    completed = subprocess.run(
+        ["aoci", "check", "--repo", str(REPO), "--json"], capture_output=True, text=True, timeout=2400, check=False
+    )
+    try:
+        document = json.loads(completed.stdout)
+    except json.JSONDecodeError:
+        document = {"exit_code": completed.returncode, "raw": (completed.stdout + completed.stderr)[:2000]}
+    document["exit_code"] = completed.returncode
+    return document
+
+
+def aoci_status_entries() -> int | None:
+    completed = subprocess.run(
+        ["aoci", "status", "--repo", str(REPO)], capture_output=True, text=True, timeout=600, check=False
+    )
+    match = re.search(r"索引条目\s*(\d+)", completed.stdout)
+    return int(match.group(1)) if match else None
+
+
+def refresh_batch() -> dict[str, Any]:
+    completed = subprocess.run(
+        [str(PY), str(MCP_CLIENT), "batch", "--out", str(BATCH_FILE)],
+        cwd=str(REPO), capture_output=True, text=True, check=False, timeout=2400,
+    )
+    if completed.returncode != 0:
+        raise SystemExit(f"aoci_maintain failed rc={completed.returncode}: {completed.stderr[-2000:]}")
+    return json.loads(BATCH_FILE.read_text(encoding="utf-8"))
+
+
+def append_ledger(reading: dict[str, Any]) -> None:
+    RUNS.mkdir(parents=True, exist_ok=True)
+    with (RUNS / "ledger.jsonl").open("a", encoding="utf-8") as stream:
+        stream.write(json.dumps(reading, ensure_ascii=False) + "\n")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--once", action="store_true", help="process the current .aoci/batch.json only")
+    parser.add_argument("--dry-run", action="store_true", help="author + local check, do not submit")
+    parser.add_argument("--max-batches", type=int, default=25)
+    parser.add_argument("--chunk-chars", type=int, default=14000)
+    parser.add_argument("--files-per-chunk", type=int, default=6)
+    parser.add_argument("--refresh", action="store_true", help="call aoci_maintain before the first batch")
+    parser.add_argument("--limit-files", type=int, default=0, help="debug: only author the first N candidates")
+    args = parser.parse_args(argv)
+
+    if args.refresh or not BATCH_FILE.is_file():
+        refresh_batch()
+    if (RUNS / "state.json").is_file():
+        state = json.loads((RUNS / "state.json").read_text(encoding="utf-8"))
+    else:
+        state = {"batch": 0, "seen": []}
+
+    done = 0
+    while done < args.max_batches:
+        batch = json.loads(BATCH_FILE.read_text(encoding="utf-8"))
+        candidates = batch.get("candidates") or []
+        summary = batch.get("authoring_batch") or {}
+        identity = str(summary.get("batch_identity") or "")
+        inclusion = (identity, int(summary.get("included") or 0))
+        if not candidates:
+            print("no candidates left; stopping")
+            break
+        if inclusion in {tuple(item) for item in state.get("seen", [])}:
+            print(f"no progress: batch_identity {identity[:12]} with included={inclusion[1]} seen twice; stopping")
+            break
+        state["batch"] += 1
+        number = state["batch"]
+        print(f"=== batch {number}: included={summary.get('included')} remaining={summary.get('remaining')} ===")
+        if args.limit_files:
+            limited = {"candidates": (batch.get("candidates") or [])[: args.limit_files], **{k: v for k, v in batch.items() if k != "candidates"}}
+            BATCH_FILE.write_text(json.dumps(limited, ensure_ascii=False, indent=2), encoding="utf-8")
+        reading = process_batch(number, chars=args.chunk_chars, files=args.files_per_chunk, dry_run=args.dry_run)
+        if not args.dry_run:
+            check = aoci_check()
+            reading["check_exit"] = check.get("exit_code")
+            reading["check_findings"] = len(check.get("findings") or [])
+            reading["index_entries"] = aoci_status_entries()
+        append_ledger(reading)
+        if not reading.get("complete") and not args.dry_run:
+            print("batch incomplete: not submitting; stopping for repair")
+            break
+        print(json.dumps({key: reading.get(key) for key in (
+            "batch", "included", "accepted", "requests", "wall_s", "submit_rc",
+            "check_exit", "check_findings", "index_entries",
+        )}, ensure_ascii=False))
+        state.setdefault("seen", []).append(list(inclusion))
+        (RUNS / "state.json").write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+        shutil.move(str(BATCH_FILE), str(RUNS / f"batch-{number:02d}" / "batch.json"))
+        done += 1
+        if args.once:
+            break
+        refresh_batch()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

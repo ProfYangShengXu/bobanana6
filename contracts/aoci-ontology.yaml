@@ -1,0 +1,18 @@
+# AOCI 自举任务用的最小本体：只声明 entries.json 会出现的字段。
+domain: aoci
+version: "2026.1"
+
+concepts:
+  path:    {label: 仓库相对路径, kind: entity}
+  entry:   {label: 认知条目, kind: entity}
+  summary: {label: 说明, kind: entity}
+  F:       {label: 职责, kind: entity}
+  R:       {label: 关系, kind: entity}
+  A:       {label: 锚点, kind: entity}
+  S:       {label: 防错事实, kind: entity}
+
+units: {}
+
+definitions: {}
+
+calendar: {timezone: Asia/Shanghai}
