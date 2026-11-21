@@ -38,6 +38,10 @@ EVENT_KINDS: tuple[str, ...] = (
     #   自己的名字。没有这一格时，"压过几次、哪次超时、为什么没摘要"在事后不可回答；
     #   `exit=restart_cap` / `"compressed"` 又与恢复重启同名，故障不可定位。
     "compaction_failed",
+    # ★ §2 具名忽略：块末 diff 出一个**不登记为产物**的写区外文件（临时脚本/草稿）。
+    #   它与 `services/trace_record.ARTIFACT_IGNORED` 同名；两条事件流各有自己的词表，
+    #   这里漏一格就会在块末抛 ValueError（实测：形式主义后第一次跑到）。
+    "artifact/ignored",
 )
 
 

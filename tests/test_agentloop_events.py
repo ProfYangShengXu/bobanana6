@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
+import ast
+import importlib
+from pathlib import Path
+
 import pytest
 
 from bobanana6.agentloop.events import EVENT_KINDS, Event, EventLog, EventSink
+
+REPO = Path(__file__).resolve().parents[1]
 
 
 def test_the_event_kinds() -> None:
@@ -20,6 +26,7 @@ def test_the_event_kinds() -> None:
         "produce_failure",
         "text_tool_call",
         "compaction_failed",
+        "artifact/ignored",
     )
 
 
@@ -83,3 +90,64 @@ def test_detail_is_structured_not_prose() -> None:
 
 def test_event_log_is_an_event_sink() -> None:
     assert isinstance(EventLog(), EventSink)
+
+
+def test_artifact_ignored_is_a_known_kind() -> None:
+    """★ §2 具名忽略引入的回归：trace 词表加了这一格，agentloop 词表漏了。"""
+    assert "artifact/ignored" in EVENT_KINDS
+    event = EventLog().record(kind="artifact/ignored", task_id="t", worker_id="w", at=0.0)
+    assert event.kind == "artifact/ignored"
+
+
+def _module_for(path: Path) -> str:
+    relative = path.relative_to(REPO / "src").with_suffix("")
+    parts = list(relative.parts)
+    if parts and parts[-1] == "__init__":
+        parts.pop()
+    return ".".join(parts)
+
+
+def _kind_of(node: ast.Call, module: object) -> str | None:
+    for keyword in node.keywords:
+        if keyword.arg != "kind":
+            continue
+        value = keyword.value
+        if isinstance(value, ast.Constant) and isinstance(value.value, str):
+            return value.value
+        if isinstance(value, ast.Name):
+            resolved = getattr(module, value.id, None)
+            return resolved if isinstance(resolved, str) else None
+        if isinstance(value, ast.Attribute) and isinstance(value.value, ast.Name):
+            holder = getattr(module, value.value.id, None)
+            resolved = getattr(holder, value.attr, None) if holder is not None else None
+            return resolved if isinstance(resolved, str) else None
+    return None
+
+
+def test_every_record_kind_in_the_tree_is_in_the_vocabulary() -> None:
+    """★ 反例：任何 `record(kind=...)` 落在一个 EVENT_KINDS 之外的名字上，单测红。
+
+    这条不等到跑真题才炸：它扫 `src/bobanana6` 里每个 `record(...)` / `Event(...)` 的
+    `kind=`，字面量与同模块常量都解析；解析不出来的（变量/表达式）跳过。
+    """
+    offenders: list[str] = []
+    for path in sorted((REPO / "src" / "bobanana6").rglob("*.py")):
+        if "__pycache__" in path.parts:
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        try:
+            module = importlib.import_module(_module_for(path))
+        except Exception:  # noqa: BLE001 — 导入失败不是本测试要判的层
+            continue
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            name = node.func.attr if isinstance(node.func, ast.Attribute) else (
+                node.func.id if isinstance(node.func, ast.Name) else ""
+            )
+            if name not in ("record", "Event"):
+                continue
+            kind = _kind_of(node, module)
+            if kind is not None and kind not in EVENT_KINDS:
+                offenders.append(f"{path.relative_to(REPO)}:{node.lineno} kind={kind!r}")
+    assert offenders == [], f"record/Event kinds outside EVENT_KINDS: {offenders}"
