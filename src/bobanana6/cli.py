@@ -280,6 +280,8 @@ def build_app(args: argparse.Namespace, *, env: Mapping[str, str] | None = None)
         reflect=max(0, int(getattr(args, "reflect", 0))),
         # ★ C7：默认关 ⇒ 不比较候选、不写 keep.txt、不多一次调用。
         floor=bool(getattr(args, "floor", False)),
+        # ★ C4：默认关 ⇒ verify 只有断言层，零额外模型调用。
+        review=bool(getattr(args, "review", False)),
         # ★ 规格 §3：「没有验证的产物不许算完成」。生产入口强制覆盖率 —— 即使
         #   分解器一个 verify 块都没发（例如契约没有可挂的声明约束）也拒绝，不假绿。
         require_verify=True,
@@ -403,6 +405,12 @@ def _parser() -> argparse.ArgumentParser:
         "--floor",
         action="store_true",
         help="候选按「过了哪些断言」比较，换写法但不增断言记 drop（默认关）",
+    )
+    # ★ C4：审查层。默认关 ⇒ 判定只由断言层决定；打开后只写 verify/review-<块>.json。
+    run.add_argument(
+        "--review",
+        action="store_true",
+        help="对每个写块跑一次代码审查，只出 finding（不进 reward；默认关）",
     )
     return parser
 

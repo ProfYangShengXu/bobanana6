@@ -397,6 +397,8 @@ class Runner:
     reflect: int = 0  # blame: fail-closed — 缺省 0，保持既有行为逐字不变
     #: ★★ C7：地板选择。默认关 ⇒ 不比较候选、不写 keep.txt、不多一次调用。
     floor: bool = False  # blame: fail-closed — 缺省关，保持既有行为逐字不变
+    #: ★★ C4：审查层（有模型，只出 finding，不进 reward）。默认关 ⇒ 零额外调用、零文件。
+    review: bool = False  # blame: fail-closed — 缺省关，判定语义一个字不动
 
     # -- the pipeline ------------------------------------------------------ #
 
@@ -806,6 +808,15 @@ class Runner:
                 readings=block_readings if self.readings else None,
                 skipped=skipped_blocks,
             ) or run_readings
+
+        # ★★ C4：审查层。**只出 finding、只写报告**：它不碰 verdicts / failed_blocks /
+        #   assembly，所以 review=fail 与 assembly=passed 可以同时成立（两条独立读数）。
+        #   默认关 ⇒ 一次调用都不发、一个文件都不写。
+        if self.review:
+            review_verdicts = self._run_review(contract=contract, plan=plan, candidates=candidates)
+            for block_id, review_verdict in review_verdicts.items():
+                if block_id in block_readings:
+                    block_readings[block_id]["review_verdict"] = review_verdict
 
         # ★ `#63`: 装配关只拿 pieces —— 两个块的候选从来不会被放在一起，于是
         #   "两个权威源对同一实体给出不同值"这件事在架构上测不到。这里在块跑完之后
@@ -1382,6 +1393,108 @@ class Runner:
                 "producer_commit": record.commit if record is not None else "",
             }
         self._note_gate(subtask, outcome.gate_ok, outcome.gate_detail, event_log=outcome.event_log)
+
+    # -- code review: a model layer that never enters the reward (C4) ------- #
+
+    def _run_review(
+        self,
+        *,
+        contract: TaskContract,
+        plan: SplitPlan,
+        candidates: Mapping[str, Candidate],
+    ) -> dict[str, str]:
+        """Ask the model for findings per write block and write review-<id>.json.
+
+        The return value is recorded in the report (C6 ``review_verdict``); it is
+        never merged into a block verdict, so it cannot change the reward.
+        """
+        verdicts: dict[str, str] = {}
+        for block in plan.subtasks:
+            if block.mode == "verify":
+                continue
+            candidate = candidates.get(block.id)
+            if candidate is None:
+                continue
+            artifact = candidate.artifact(block.output)
+            if artifact is not None and artifact.text:
+                body = artifact.text
+            elif artifact is not None:
+                body = json.dumps(
+                    {"rows": [dict(row) for row in artifact.rows], "columns": list(artifact.columns)},
+                    ensure_ascii=False,
+                    default=str,
+                )
+            else:
+                body = ""
+            request = {
+                "goal": contract.goal,
+                "deliverable": block.output,
+                "answer": body[:6000],
+                "workspace_diff": self._reflection_diff()[:6000],
+                "shape": {
+                    "verdict": "pass|concern|fail",
+                    "findings": [
+                        {"severity": "high", "file": "", "line": 0, "claim": "", "evidence": ""}
+                    ],
+                },
+            }
+            messages = [
+                {
+                    "role": "system",
+                    "content": (
+                        "You are reviewing a produced artifact for semantic errors the deterministic "
+                        "checks cannot see. Return ONLY JSON: {\"verdict\": \"pass|concern|fail\", "
+                        "\"findings\": [{\"severity\", \"file\", \"line\", \"claim\", \"evidence\"}]}. "
+                        "You do not decide acceptance."
+                    ),
+                },
+                {"role": "user", "content": json.dumps(request, ensure_ascii=False)},
+            ]
+            verdict = "concern"
+            findings: list[Any] = []
+            try:
+                response = self.runtime.client.complete(messages, [], min(2048, self.budget.max_output))
+                document = json.loads(str(getattr(response, "text", "") or ""))
+                value = str(document.get("verdict") or "concern")
+                verdict = value if value in {"pass", "concern", "fail"} else "concern"
+                raw_findings = document.get("findings")
+                findings = list(raw_findings) if isinstance(raw_findings, list) else []
+            except Exception as exc:  # noqa: BLE001 - review must never take the run down
+                findings = [
+                    {
+                        "severity": "high",
+                        "file": "",
+                        "line": 0,
+                        "claim": f"review output was not usable: {type(exc).__name__}",
+                        "evidence": "",
+                    }
+                ]
+            report = {"verdict": verdict, "findings": findings}
+            self._write_review(block.id, report)
+            verdicts[block.id] = verdict
+            self.event_log.record(
+                kind="gate_check",
+                task_id=contract.task_id,
+                worker_id=block.id,
+                at=self.epoch(),
+                ok=verdict != "fail",
+                detail={"gate": "review", "verdict": verdict, "findings": len(findings)},
+            )
+        return verdicts
+
+    def _write_review(self, block_id: str, report: Mapping[str, Any]) -> None:
+        """Write ``verify/review-<block>.json``; a write failure is not a run failure."""
+        try:
+            if self.workspace is not None:
+                path = Path(self.workspace) / "verify" / f"review-{block_id}.json"
+            elif self.report_dir is not None:
+                path = Path(self.report_dir) / "verify" / f"review-{block_id}.json"
+            else:
+                return
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        except OSError:
+            return
 
     # -- verify blocks: deterministic, zero-request flow nodes --------------- #
 
