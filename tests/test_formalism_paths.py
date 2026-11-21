@@ -112,3 +112,43 @@ def test_a_too_large_files_payload_names_the_append_escape(tmp_path: Path) -> No
     assert str(MAX_CODE_BYTES) in feedback["problem"], feedback
     assert "append=true" in feedback["problem"], feedback
     assert "files:" in feedback["expected"], feedback
+
+
+# --------------------------------------------------------------------------- #
+# ⑥ 单次 files.write 超限：正文先落盘，模型能接着写；落盘文件不是产物
+# --------------------------------------------------------------------------- #
+
+import re
+
+from bobanana6.services.workspace import MAX_WRITE_BYTES, WorkspaceLedger
+
+
+def _oversize() -> str:
+    return "x" * (MAX_WRITE_BYTES + 1)
+
+
+def test_a_rejected_oversize_write_keeps_the_text_and_points_at_it(tmp_path: Path) -> None:
+    root = tmp_path / "ws"
+    workspace = BoundWorkspace(root=root, write_region=("out.md",), frozen_paths=())
+    with pytest.raises(WorkspaceError) as refused:
+        workspace.write("out.md", _oversize())
+    message = str(refused.value)
+    assert ".bb6-rejected/" in message, message
+    assert "append=false" in message, message
+    assert "append=true" in message, message
+    matched = re.search(r"kept at '([^']+)'", message)
+    assert matched, message
+    assert (root / matched.group(1)).read_text(encoding="utf-8") == _oversize()
+
+
+def test_the_spilled_text_is_not_a_product(tmp_path: Path) -> None:
+    root = tmp_path / "ws"
+    root.mkdir()
+    ledger = WorkspaceLedger(root=root, region=("out.md",))
+    ledger.note_use()
+    workspace = BoundWorkspace(
+        root=root, write_region=("out.md",), frozen_paths=(), ledger=ledger
+    )
+    with pytest.raises(WorkspaceError):
+        workspace.write("out.md", _oversize())
+    assert ledger.changed() == (), ledger.changed()

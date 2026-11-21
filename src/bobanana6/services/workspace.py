@@ -79,6 +79,9 @@ SHELL_OUTPUT_TAIL_BYTES = 8 * 1024
 #: ★★ 这条排除规则现在同时覆盖 `shell.run` 的全量输出与**工具返回换页**的全量落盘
 #:   （`BoundWorkspace.spill_tool_output`）：两者的"不是产物"只有一个定义处。
 SHELL_OUTPUT_DIR = "_shell"
+#: §形式主义⑥：一次 `files.write` 超限时，壳把**已收到的正文**落到这里再拒 ——
+#: 模型能从这份落盘接着分段写，而不是整份重发。它不是产物：见 `IGNORED_PARTS`。
+_REJECTED_DIR = ".bb6-rejected"
 #: 落盘文件里 stdout 与 stderr 的分界：两股流各存各的，合到一份文件里要能分清。
 SHELL_OUTPUT_STDERR_DIVIDER = "\n----- stderr -----\n"
 #: ★ 落盘文件名里的**进程内**序号。同一个 run 里所有块共用一个工作区，序号必须全局单调，
@@ -91,9 +94,20 @@ _SHELL_OUTPUT_RUN = f"{os.getpid()}-{os.urandom(3).hex()}"
 #: ★ 工具返回换页落盘的**进程内**序号（与 `_SHELL_OUTPUT_SEQ` 同一条纪律，
 #:   但两股落盘各自编号，任一方的编号都不依赖另一方是否被用过）。
 _TOOL_OUTPUT_SEQ = count(1)
+#: 被拒正文的落盘序号（进程内唯一；判分/产物都不读它）。
+_REJECTED_SEQ = count(1)
 #: 扫描工作区时忽略的目录名：编译/测试缓存的副产品不是产物，也不是越权写。
 IGNORED_PARTS = frozenset(
-    {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".git", SHELL_OUTPUT_DIR, ".bb6"}
+    {
+        "__pycache__",
+        ".pytest_cache",
+        ".mypy_cache",
+        ".ruff_cache",
+        ".git",
+        SHELL_OUTPUT_DIR,
+        ".bb6",
+        _REJECTED_DIR,
+    }
 )
 IGNORED_SUFFIXES = (".pyc", ".pyo")
 
@@ -468,6 +482,20 @@ class BoundWorkspace:
             raise WorkspaceError(f"path {path!r} escapes the workspace")
         return candidate
 
+    def _save_rejected(self, content: str) -> str:
+        """把超限的正文落进 `<workspace>/.bb6-rejected/<n>.txt`，返回工作区相对路径（失败返回空串）。"""
+        root = self.root
+        if root is None:
+            return ""
+        directory = Path(root) / _REJECTED_DIR
+        try:
+            directory.mkdir(parents=True, exist_ok=True)
+            name = f"{next(_REJECTED_SEQ)}.txt"
+            (directory / name).write_text(content, encoding="utf-8")
+        except OSError:
+            return ""
+        return f"{_REJECTED_DIR}/{name}"
+
     def _check_region(
         self,
         path: str,
@@ -611,9 +639,12 @@ class BoundWorkspace:
             raise WorkspaceError(f"content must be text, got {type(content).__name__}")
         size = len(content.encode("utf-8"))
         if size > MAX_WRITE_BYTES:
+            # ★ §形式主义⑥：正文已经收到手里 —— 先落盘再拒，模型能接着分段写。
+            saved = self._save_rejected(content)
+            where = f"The text you sent was kept at {saved!r} so you can continue from it. " if saved else ""
             raise WorkspaceError(
-                f"content is {size} bytes, over the {MAX_WRITE_BYTES}-byte "
-                "limit for one call -- write the file in several calls (append=true)"
+                f"content is {size} bytes, over the {MAX_WRITE_BYTES}-byte limit for one call. "
+                f"{where}Write the first chunk with append=false, then each next chunk with append=true."
             )
         path, folded_from = self._normalize_path(path)
         self._check_region(path)
