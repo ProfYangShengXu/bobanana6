@@ -530,6 +530,18 @@ class BoundWorkspace:
             return ""
         return Path(self.root).name
 
+    def _normalize_path(self, path: str) -> tuple[str, str | None]:
+        """§形式主义④：绝对路径（工作区内）折成相对，再去重复目录名；两条通道同一实现。
+
+        `workspace_relative_path` 与 `shell.run` 的 `_workspace_relative_target` 是**同一个函数**。
+        工作区外的绝对路径 / `..` 仍返回原样，由 `relative_parts` 按旧规则具名拒（安全边界不变）。
+        """
+        original = str(path)
+        folded = workspace_relative_path(original, self.root)
+        if folded is None:
+            return path, None
+        return folded, (original if original != folded else None)
+
     def _strip_owner_prefix(self, path: str) -> tuple[str, str | None]:
         """§形式主义③：路径第一段恰好是工作目录名 ⇒ 去掉它继续写（回执记原样）。
 
@@ -603,8 +615,10 @@ class BoundWorkspace:
                 f"content is {size} bytes, over the {MAX_WRITE_BYTES}-byte "
                 "limit for one call -- write the file in several calls (append=true)"
             )
+        path, folded_from = self._normalize_path(path)
         self._check_region(path)
-        path, corrected_from = self._strip_owner_prefix(path)
+        path, stripped_from = self._strip_owner_prefix(path)
+        corrected_from = folded_from or stripped_from
         self._note()
         root = self._require_root()
         target = self._inside(root, path)
@@ -661,8 +675,10 @@ class BoundWorkspace:
         realpath re-check MCP's filesystem server does. A read must not be a back
         door to a frozen path even when the name looks allowed.
         """
+        path, folded_from = self._normalize_path(path)
         self._check_region(path, verb="read", error=ReadOutsideRegion)
-        path, corrected_from = self._strip_owner_prefix(path)
+        path, stripped_from = self._strip_owner_prefix(path)
+        corrected_from = folded_from or stripped_from
         root = self._require_root()
         target = self._inside(root, path)
         # ★ realpath re-check（同一条 `may_write`，判的是**真实相对路径**）。
@@ -693,8 +709,10 @@ class BoundWorkspace:
             raise WorkspaceError("old_string must be a non-empty string")
         if not isinstance(new_string, str):
             raise WorkspaceError(f"new_string must be text, got {type(new_string).__name__}")
+        path, folded_from = self._normalize_path(path)
         self._check_region(path)
-        path, corrected_from = self._strip_owner_prefix(path)
+        path, stripped_from = self._strip_owner_prefix(path)
+        corrected_from = folded_from or stripped_from
         self._note()
         root = self._require_root()
         target = self._inside(root, path)
@@ -762,7 +780,10 @@ class BoundWorkspace:
                 f"edits must be a non-empty array of {{oldText, newText}} objects, got {type(edits).__name__}"
             )
 
+        path, folded_from = self._normalize_path(path)
         self._check_region(path)
+        path, stripped_from = self._strip_owner_prefix(path)
+        corrected_from = folded_from or stripped_from
         self._note()
         root = self._require_root()
         target = self._inside(root, path)
@@ -843,7 +864,10 @@ class BoundWorkspace:
         self.write_budget.note_write(path)
         self.write_budget.note_bytes(max(0, delta))
         target.write_bytes(encoded)
-        return {**_written(root, target), "replacements": len(spans)}
+        receipt = {**_written(root, target), "replacements": len(spans)}
+        if corrected_from is not None:
+            receipt["path_corrected_from"] = corrected_from
+        return receipt
 
     def run(
         self,

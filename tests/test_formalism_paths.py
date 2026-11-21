@@ -61,3 +61,35 @@ def test_a_dotdot_path_is_still_refused(tmp_path: Path) -> None:
     with pytest.raises(CandidateFormatError) as refused:
         _parse({"../escape.py": "x"}, root=tmp_path)
     assert refused.value.feedback()["code"] == "file_path_escapes"
+
+
+# --------------------------------------------------------------------------- #
+# ④ 工具面：files.* 与 shell 重定向共用同一个归一函数
+# --------------------------------------------------------------------------- #
+
+from bobanana6.services.workspace import BoundWorkspace, WorkspaceError, _workspace_relative_target
+
+
+def test_an_absolute_tool_path_inside_the_workspace_is_folded(tmp_path: Path) -> None:
+    root = tmp_path / "ws"
+    workspace = BoundWorkspace(root=root, write_region=("out.md",), frozen_paths=())
+    written = workspace.write(str(root / "out.md"), "x")
+    assert written["path"] == "out.md", written
+    assert written["path_corrected_from"] == str(root / "out.md"), written
+    assert (root / "out.md").read_text(encoding="utf-8") == "x"
+
+
+def test_an_absolute_tool_path_outside_the_workspace_is_still_refused(tmp_path: Path) -> None:
+    workspace = BoundWorkspace(root=tmp_path / "ws", write_region=("out.md",), frozen_paths=())
+    with pytest.raises(WorkspaceError) as refused:
+        workspace.write("/etc/passwd", "x")
+    assert "must be relative to the workspace" in str(refused.value)
+
+
+def test_shell_redirect_and_files_share_one_normalizer(tmp_path: Path) -> None:
+    from bobanana6.services.workspace import workspace_relative_path
+
+    target = str(tmp_path / "ws" / "out" / "x.md")
+    assert workspace_relative_path(target, tmp_path / "ws") == _workspace_relative_target(
+        target, tmp_path / "ws"
+    )
