@@ -347,8 +347,9 @@ def test_a_malformed_answer_fails_the_block_without_building_a_candidate(tmp_pat
     assert result.ok is False
     assert result.candidates == {}
     assert result.verdicts["T-01"].evidence["exit"] == "fix_constraint"
-    # one answer + one fed-back answer, then the named exit (max_reflections=1)
-    assert len(client.calls) == 2
+    # one not_read notice (the block never read its source) + one answer + one fed-back
+    # answer, then the named exit (max_reflections=1)
+    assert len(client.calls) == 3
 
 
 # --------------------------------------------------------------------------- #

@@ -69,15 +69,34 @@ def test_json_parse_failure_is_rendered() -> None:
     _sections(refused.value.feedback()["problem"])
 
 
-def test_not_read_is_rendered(tmp_path: Path) -> None:
+def _not_read_io(tmp_path: Path):
     io = _merge_io(tmp_path, "{}", None)
     io._must_read_sources = lambda: True  # type: ignore[method-assign]
     io.read_sources = False
     io.client = _AnsweringClient('{"ref": "panel-c", "rows": []}')
+    return io
+
+
+def test_not_read_is_rendered(tmp_path: Path) -> None:
+    """★ CU-BB6-06：第一次不读是**告知**（不是终局）；第二次仍不读才判死。"""
+    io = _not_read_io(tmp_path)
+    notice = io.produce(_state())
+    assert notice.candidate is None and not notice.tool_calls
+    _sections(notice.notice)
+
     with pytest.raises(CandidateFormatError) as refused:
         io.produce(_state())
     assert refused.value.feedback()["code"] == "not_read"
     _sections(refused.value.feedback()["problem"])
+
+
+def test_a_read_after_the_notice_lets_the_answer_through(tmp_path: Path) -> None:
+    """反例的正面：补了一次 `sources.*`（read_sources=True）之后，同一答案必须能过。"""
+    io = _not_read_io(tmp_path)
+    io.produce(_state())  # first: notice
+    io.read_sources = True
+    proposal = io.produce(_state())
+    assert proposal.candidate is not None, proposal
 
 
 def test_an_empty_next_step_is_rejected() -> None:

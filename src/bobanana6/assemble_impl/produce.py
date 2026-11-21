@@ -1845,6 +1845,9 @@ class LoopIOImpl(LoopIO):
     #: ★★ "信封没封好 ⇒ 带 schema 重问一次"的上限：**每块最多一次**（有界，见
     #: `_reask_with_schema`）。散文/```json 包着/截断不是废卷，换一个时机再问一次。
     reasked: bool = False
+    #: ★ CU-BB6-06：`not_read` 的第一次触发也**不是终局** —— 带 §3 文案告知一次，让模型
+    #: 补一次 `sources.*` 再交；第二次仍不读才判死（有界，且不放宽"必须读过"这条）。
+    reasked_not_read: bool = False
     #: ★ `#33`: 这一跑的工作区（代码落盘到这里）。`None` = 这个部署没有工作区 ——
     #: 那就**不许**交代码类产物（具名拒绝，不静默丢）。
     workspace: Path | None = None
@@ -2419,16 +2422,24 @@ class LoopIOImpl(LoopIO):
         # （同族的第三种写法：`"Let me read the sources."` → `"read sources"` →
         #   `"Need to read sources first."` —— 说与做之间断了。）
         if self._must_read_sources() and not self.read_sources:
-            raise CandidateFormatError(
+            problem = (
                 "this block may read its sources and has read none; an answer cannot come "
-                "from sources it never opened",
-                code="not_read",
-                got=response.text[:400],
-                expected=(
-                    "call sources.snapshot / sources.read / sources.grep to get the data first, "
-                    "then answer from what you received"
-                ),
+                "from sources it never opened"
             )
+            expected = (
+                "call sources.snapshot / sources.read / sources.grep to get the data first, "
+                "then answer from what you received"
+            )
+            if not self.reasked_not_read:
+                # ★ CU-BB6-06：第一次不读 ⇒ 告知一次（§3 三段），下一轮留出调工具的机会；
+                #   `last_had_tool_calls=True` 让下一轮不锁 schema。第二次仍不读 ⇒ 下面的 raise。
+                self.reasked_not_read = True
+                self.last_had_tool_calls = True
+                return TurnProposal(
+                    text=response.text,
+                    notice=render_for_code("not_read", problem=problem, fallback=expected),
+                )
+            raise CandidateFormatError(problem, code="not_read", got=response.text[:400], expected=expected)
         try:
             candidate = self._parse_answer(response.text, cap, response.usage)
         except CandidateFormatError as rejected:
