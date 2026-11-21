@@ -293,6 +293,47 @@ EXECUTION_DISCIPLINE = (
     "别把整个文件重发一遍。"
 )
 
+#: ★★ §形式主义-1：提示词里**点名某个工具族**的段落，必须由本块**实际菜单**决定去留。
+#: 三个整段/整句抽出来，`execution_discipline()` / `block_completion_guidance()` 按
+#: `toolset.specs()` 的族名删减；菜单里没有的族，一个字都不出现。
+#: 判据不是"以前这么写"：`core/ports.py:758-760` 已经按契约/交付物把这两族门控掉了，
+#: 而提示词无条件点名它们 ⇒ 模型调用 `unknown tool`，账还记在模型头上。
+_SEMANTICS_SECTION = (
+    "## 不确定就先查，别猜\n"
+    "不知道一个词的确切口径 → `semantics.lookup`。\n"
+    "不知道某个字段对应什么概念 → `semantics.map`。\n"
+    "★ 查不到就在答案里说「这条读不出来」—— 这是合格的交付，不是失败。\n"
+)
+_CHECK_LOCAL_BLOCK = (
+    "★ `check.local` 是辅助（它能告诉你哪条不过），不是判据：\n"
+    "  它过了不等于你做对了，它只说这一块现在没被拒。\n"
+)
+_SOURCES_CLAUSE = "你被授权读的来源就在 brief 的 `authorized_sources` 里，用 `sources.*` 去读它们。"
+_SOURCES_CLAUSE_NEUTRAL = "你被授权读的输入在 brief 里；没有数据就先取数，不要先写答案。"
+
+
+def tool_families(toolset: ToolSet) -> set[str]:
+    """本块**这一轮**真正广告出来的工具族（``semantics`` / ``check`` / ``sources`` …）。"""
+    return {str(getattr(spec, "name", "")).split(".", 1)[0] for spec in toolset.specs() if getattr(spec, "name", "")}
+
+
+def execution_discipline(families: set[str]) -> str:
+    """按菜单删减 `EXECUTION_DISCIPLINE`：没有 `semantics.*` 就没有口径段，没有 `check.*` 就没有自查段。"""
+    text = EXECUTION_DISCIPLINE
+    if "semantics" not in families:
+        text = text.replace(_SEMANTICS_SECTION, "")
+    if "check" not in families:
+        text = text.replace(_CHECK_LOCAL_BLOCK, "")
+    return text
+
+
+def block_completion_guidance(families: set[str]) -> str:
+    """按菜单渲染取数指引：没有 `sources.*` 时不点名那一族。"""
+    if "sources" in families:
+        return BLOCK_COMPLETION_GUIDANCE
+    return BLOCK_COMPLETION_GUIDANCE.replace(_SOURCES_CLAUSE, _SOURCES_CLAUSE_NEUTRAL)
+
+
 #: ★ ``json_schema`` 形式，由契约的结构化形态生成（`answer_contract.py::candidate_schema`）。
 #: 故意**不是** ``strict: true``：strict 要求每个属性都必填，那会逼模型在每次答案里编
 #: ``hint`` / ``text`` / ``claims``。真正要紧的那一处收紧（``columns`` / ``rows`` 的形状、
@@ -1974,6 +2015,8 @@ class LoopIOImpl(LoopIO):
         if nature and "task" not in constant_entries:
             # ★ 块级 goal 只说了"产出哪个文件"；本任务的性质与验收要求由契约派生（`#44`）。
             brief["task"] = nature
+        # ★★ §形式主义-1：提示词与菜单同源 —— 这里只算一次族名，下面按它渲染。
+        families = tool_families(self.toolset)
         head = [
             {
                 "role": "system",
@@ -2036,9 +2079,9 @@ class LoopIOImpl(LoopIO):
                     "★★ 交上来的东西就是你的答卷：**空表、占位符、「我打算去读来源」这类东西不算数，"
                     "会被判回来**。\n"
                     + render_prompt_contract(ANSWER_CONTRACT)
-                    + BLOCK_COMPLETION_GUIDANCE
+                    + block_completion_guidance(families)
                     + TOOL_USE_ENFORCEMENT_GUIDANCE
-                    + EXECUTION_DISCIPLINE
+                    + execution_discipline(families)
                 ),
             },
             {"role": "user", "content": json.dumps(brief, ensure_ascii=False)},
