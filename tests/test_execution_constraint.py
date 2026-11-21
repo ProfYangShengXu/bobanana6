@@ -82,10 +82,18 @@ def test_execution_fails_when_the_command_exits_zero_without_the_marker(tmp_path
     assert any("exited 0" in fact for fact in outcome.facts)
 
 
-def test_execution_reads_stdout_only_never_stderr(tmp_path: Path) -> None:
+def test_execution_reads_stdout_and_stderr(tmp_path: Path) -> None:
+    """★ 形式主义②：标记打在 stderr 上也是同一条命令自己打的，流不是判据。"""
     command = f"{sys.executable} -c \"import sys; sys.stderr.write('5/5 passed\\n')\""
     outcome = _run_execution({"command": command, "expect_stdout": "5/5 passed"}, cwd=tmp_path)
-    assert outcome.ok is False
+    assert outcome.ok is True
+
+
+def test_execution_tolerates_whitespace_differences(tmp_path: Path) -> None:
+    """同一个仓的 `_expect_matches` 已经做过空白容忍，这里复用同一个匹配器。"""
+    command = f"{sys.executable} -c \"print('PASS   5 tests')\""
+    outcome = _run_execution({"command": command, "expect_stdout": "PASS 5"}, cwd=tmp_path)
+    assert outcome.ok is True
 
 
 def test_execution_without_a_registered_runner_fails_closed(tmp_path: Path) -> None:

@@ -38,7 +38,7 @@ from ..core.checkers.base import CheckContext, CheckOutcome, fail, ok
 from ..core.kernel import admit
 from ..core.model import Candidate, Constraint, ConstraintBundle, Subtask, Verdict
 from .proc_text import text_mode_kwargs
-from .workspace import _kill_tree, _reap
+from .workspace import _expect_matches, _kill_tree, _reap
 
 __all__ = [
     "DEFAULT_EXECUTION_TIMEOUT_S",
@@ -313,7 +313,7 @@ def execution_check(
 ) -> Callable[[Constraint, Candidate, CheckContext], CheckOutcome]:
     """Build the host half of ``kind: execution`` (the command actually runs here).
 
-    ★ The verdict is **the marker in stdout**, nothing else. The exit code is
+    ★ The verdict is **the marker in stdout+stderr**, nothing else. The exit code is
     reported as a fact so a human can see it, but it never decides: `cat test.py`
     exits 0 while testing nothing, and a suite can print its summary and still
     exit nonzero. This is the whole point of the kind -- ``expect_stdout`` is the
@@ -370,13 +370,15 @@ def execution_check(
             (f"{command!r} exited {process.returncode} "
             "(the command's own exit code; it is not acceptance evidence)")
         ]
-        if marker in stdout:
-            return ok(constraint, *facts, f"stdout contains the required marker {marker!r}")
+        # ★ 形式主义②：标记打在哪个流上不是判据；同一个仓的 `_expect_matches` 已经
+        #   做了"原文精确 → 去空白"的容忍（openssl 的 `O = DevOps Team` 事故）。
+        if _expect_matches(marker, stdout + stderr):
+            return ok(constraint, *facts, f"stdout+stderr contains the required marker {marker!r}")
         tail = "\n".join((stdout + stderr).splitlines()[-8:]).strip()
         return fail(
             constraint,
             *facts,
-            f"stdout does not contain the required marker {marker!r}",
+            f"stdout+stderr does not contain the required marker {marker!r}",
             f"output tail: {tail[-600:] or '<empty>'}",
         )
 
