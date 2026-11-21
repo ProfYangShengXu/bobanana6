@@ -89,6 +89,7 @@ from ..services.workspace import (
     WriteBudgetExceeded,
     may_write,
     relative_parts,
+    workspace_relative_path,
 )
 from .answer_contract import (
     ANSWER_CONTRACT,
@@ -1320,6 +1321,8 @@ def write_region(contract: TaskContract, subtask: Subtask) -> tuple[str, ...]:
 def _file_payloads(
     document: Mapping[str, Any],
     reject: Callable[..., NoReturn],
+    *,
+    workspace_root: Path | None = None,
 ) -> Mapping[str, str]:
     """`{"files": {相对路径: 原文}}` -> 校验过的 {path: text}（空映射 = 不是代码类答案）。
 
@@ -1339,15 +1342,26 @@ def _file_payloads(
         if not isinstance(content, str):
             # guard: parse
             reject("file_not_text", f"file {path!r} is {type(content).__name__}, not text")
-        if not path or path.startswith(("/", "\\")) or ":" in path.split("/")[0]:
-            # guard: safety
-            reject("file_path_not_relative", f"file path {path!r} must be relative to the workspace")
-        if ".." in Path(path).parts:
-            # guard: safety
-            reject("file_path_escapes", f"file path {path!r} escapes the workspace")
+        if not path:
+            # guard: parse
+            reject("file_path_not_relative", "file path must be a non-empty relative string")
         if path.endswith("/"):
             # guard: safety
             reject("file_path_is_a_directory", f"file path {path!r} names a directory")
+        if ".." in Path(path.replace("\\", "/")).parts:
+            # guard: safety
+            reject("file_path_escapes", f"file path {path!r} escapes the workspace")
+        # ★ §形式主义③：工作区内的绝对路径是**报坐标**，不是越权 —— 折成相对；
+        #   工作区外 / 归一不出来才拒（安全边界不动）。
+        normalized = workspace_relative_path(path, workspace_root)
+        if normalized is None:
+            # guard: safety
+            reject(
+                "file_path_not_relative",
+                f"file path {path!r} is not inside the workspace",
+                expected="a workspace-relative path such as 'out/fix.py'",
+            )
+        path = normalized
         total += len(content.encode("utf-8"))
         if total > MAX_CODE_BYTES:
             # guard: safety
@@ -1371,6 +1385,8 @@ def parse_candidate(
     parts: Mapping[str, Mapping[str, Any]] | None = None,
     hit_output_cap: bool = False,
     read_own_sources: bool = False,
+    #: §形式主义③：答案 `files` 的工作区内绝对路径按这个根折成相对（None = 只收相对）。
+    workspace_root: Path | None = None,
     #: ★ 规格 C①：本块**声明的**对账关系（空 = 逐值相同，第一道工序语义逐字不变）。
     reconcile_declaration: Sequence[Mapping[str, Any]] = (),
     observe: Callable[[Mapping[str, Any]], None] | None = None,
@@ -1433,7 +1449,7 @@ def parse_candidate(
 
     # ★ `#33`: 代码类产物走 `files`（工作区相对路径 -> 文件原文）。校验在【这里】做完：
     #   路径必须是相对的、不许 `..` 逃逸、不许重复 —— 落盘的动作由外侧做（core 不读盘）。
-    files = _file_payloads(document, reject)
+    files = _file_payloads(document, reject, workspace_root=workspace_root)
     # ★ 改动 A ①：每个 `.csv` 载荷的分隔符先过一遍（通道 1）。
     for _name, _payload in files.items():
         _text = _payload.get("text") if isinstance(_payload, Mapping) else None
@@ -2555,6 +2571,7 @@ class LoopIOImpl(LoopIO):
             # ★★ 它自己取过料没有 —— 决定它算不算"纯拼接块"（见 `parse_candidate`
             #   里 `if parts and not read_own_sources` 的注记）。
             read_own_sources=self.read_sources,
+            workspace_root=self.workspace,
             # ★ 声明从这一层读（它手上才有 `judge.bundle`）
             reconcile_declaration=declared_reconcile(self.judge.bundle, self.subtask, self.subtask.output),
             # ★ ①(b)：未对上输入行的读数落进事件流（报告看得见），**不参与判定**。
@@ -2792,7 +2809,7 @@ class LoopIOImpl(LoopIO):
                 got=text[:200],
                 expected="run with --workspace <dir> so produced files have somewhere to land",
             )
-        payload = _file_payloads(json.loads(text), _reject_plain)
+        payload = _file_payloads(json.loads(text), _reject_plain, workspace_root=self.workspace)
         # ★ 同一套判定（`services/workspace.py::may_write`），`frozen_paths=None` 时 fail-closed。
         for name, content in payload.items():
             if not may_write(name, self.write_region, self.frozen_paths):

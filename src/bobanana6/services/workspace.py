@@ -50,6 +50,7 @@ __all__ = [
     "WriteOutsideRegion",
     "may_write",
     "relative_parts",
+    "workspace_relative_path",
     "shell_write_targets",
 ]
 
@@ -304,9 +305,17 @@ def shell_write_targets(command: str) -> tuple[str, ...]:
     return tuple(targets)
 
 
-def _workspace_relative_target(target: str, root: Path | None) -> str | None:
-    """A redirect target as a workspace-relative path (``None`` = not statically known)."""
-    text = str(target).strip().replace("\\", "/")
+def workspace_relative_path(path: str, root: Path | str | None) -> str | None:
+    """Fold a path into a workspace-relative path; ``None`` = not inside / not safe.
+
+    ★ §形式主义④：**一个归一函数，两个入口共用** —— 答案 ``files`` 的键（`produce._file_payloads`）
+    与 ``shell.run`` 的重定向目标（`_workspace_relative_target`）都走这里。原来
+    `files.*` 一律拒绝对路径、shell 却会折算，换个工具就换个规矩。
+
+    * 绝对路径：落在 ``root`` 内 ⇒ 折成相对；``root`` 未知或在外 ⇒ ``None``；
+    * 相对路径：去掉 ``./`` / 重复斜杠；含 ``..`` / 空 ⇒ ``None``。
+    """
+    text = str(path).strip().replace("\\", "/")
     if not text:
         return None
     if text.startswith("/") or (len(text) > 1 and text[1] == ":"):
@@ -322,6 +331,11 @@ def _workspace_relative_target(target: str, root: Path | None) -> str | None:
     if not parts or any(part == ".." for part in parts):
         return None
     return "/".join(parts)
+
+
+def _workspace_relative_target(target: str, root: Path | None) -> str | None:
+    """A redirect target as a workspace-relative path (``None`` = not statically known)."""
+    return workspace_relative_path(target, root)
 
 
 @dataclass
