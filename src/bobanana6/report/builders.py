@@ -279,6 +279,23 @@ def render_ontology_map(ontology: Ontology) -> str:
 # --------------------------------------------------------------------------- #
 
 
+def _reading_fields(row: Mapping[str, Any] | None) -> dict[str, Any]:
+    """C6 block readings, with every field present even if a row is missing.
+
+    ``summary.json`` must never answer "ran, but we don't know whether it ran in
+    parallel" with a missing key -- an absent reading would be indistinguishable
+    from "no reading layer". So the shape is fixed and only the values vary.
+    """
+    values = dict(row or {})
+    return {
+        "started_at": str(values.get("started_at") or ""),
+        "ended_at": str(values.get("ended_at") or ""),
+        "wall_ms": int(values.get("wall_ms") or 0),
+        "retries": int(values.get("retries") or 0),
+        "review_verdict": str(values.get("review_verdict") or ""),
+    }
+
+
 def render_summary(
     *,
     contract: TaskContract,
@@ -294,7 +311,11 @@ def render_summary(
     blocks: Iterable[Mapping[str, Any]] = (),
     capability_matching: Mapping[str, Any] | None = None,
     exit_reason: str = "",
+    readings: Mapping[str, Any] | None = None,  # blame: whitelist — C6 读数开关，只加字段不改判定
 ) -> str:
+    reading_blocks: Mapping[str, Mapping[str, Any]] = {}
+    if readings is not None:
+        reading_blocks = readings.get("blocks") or {}
     document: dict[str, Any] = {
         "task": {
             "task_id": contract.task_id,
@@ -343,6 +364,12 @@ def render_summary(
                 "soft_scores": dict(verdicts[block_id].soft_scores) if block_id in verdicts else {},
                 "artifacts": list(candidates[block_id].artifact_names) if block_id in candidates else [],
                 "source_id": candidates[block_id].source_id if block_id in candidates else "",
+                # ★ C6：只加字段（默认关 ⇒ 这一行不存在，报告与今天逐字相同）。
+                **(
+                    _reading_fields(reading_blocks.get(block_id))
+                    if readings is not None
+                    else {}
+                ),
             }
             for block_id in plan.subtask_ids
         ],
@@ -361,6 +388,8 @@ def render_summary(
     }
     if attribution is not None:
         document["attribution"] = attribution
+    if readings is not None:
+        document["run"] = dict(readings.get("run") or {})
     # ★ No "overall" / "score" key: a single number would hide which of the three
     #   axes moved (AGENTS §4.2②).
     return json.dumps(document, ensure_ascii=False, indent=2, sort_keys=False)
@@ -385,6 +414,7 @@ def build_reports(
     blocks: Iterable[Mapping[str, Any]] = (),
     capability_matching: Mapping[str, Any] | None = None,
     exit_reason: str = "",
+    readings: Mapping[str, Any] | None = None,  # blame: whitelist — C6 读数开关，只加字段不改判定
 ) -> ReportBundle:
     return ReportBundle(
         sources_md=render_sources(snapshots.values(), provenances, failures=fetch_failures),
@@ -404,5 +434,6 @@ def build_reports(
             blocks=blocks,
             capability_matching=capability_matching,
             exit_reason=exit_reason,
+            readings=readings,
         ),
     )

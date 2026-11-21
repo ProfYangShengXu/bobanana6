@@ -265,6 +265,8 @@ def build_app(args: argparse.Namespace, *, env: Mapping[str, str] | None = None)
         # ★ 默认 1 ⇒ factory 为 None ⇒ `run()` 走**逐字不变**的串行路径。
         parallel=parallel,
         runtime_factory=runtime_factory if parallel > 1 else None,
+        # ★ C6：默认关 ⇒ 报告里不加任何字段（与今天逐字相同）。
+        readings=bool(getattr(args, "readings", False)),
         # ★ 规格 §3：「没有验证的产物不许算完成」。生产入口强制覆盖率 —— 即使
         #   分解器一个 verify 块都没发（例如契约没有可挂的声明约束）也拒绝，不假绿。
         require_verify=True,
@@ -356,6 +358,13 @@ def _parser() -> argparse.ArgumentParser:
         type=int,
         default=1,
         help="同时跑几个块（默认 1 = 串行）；这是执行旋钮，不改 --concurrency 的能力申报",
+    )
+    # ★ C6：读数开关。默认关 ⇒ `summary.json` 与今天逐字相同；开起来才写
+    #   块级 start/end/墙钟/重试/审查 与 run 级峰值并发/写锁等待（只加字段，不改判定）。
+    run.add_argument(
+        "--readings",
+        action="store_true",
+        help="在 summary.json 里记录块级与 run 级读数（默认关；只加字段，不改判定）",
     )
     return parser
 

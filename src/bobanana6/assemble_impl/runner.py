@@ -251,6 +251,29 @@ class _BlockOutcome:
     gate_detail: Mapping[str, Any]
 
 
+def _readings_row(
+    *,
+    started_at: float,
+    wall_s: float,
+    retries: int = 0,  # blame: whitelist — 只进报告读数，不参与判定
+    review_verdict: str = "",  # blame: whitelist — 同上，只进报告读数
+) -> dict[str, Any]:
+    """One block's C6 readings row (wall clock timestamps + monotonic wall time).
+
+    ``retries`` / ``review_verdict`` are carried here so the later reflection and
+    review layers write into the same row instead of re-deriving it.
+    """
+    wall_s = max(0.0, wall_s)
+    ended_at = started_at + wall_s
+    return {
+        "started_at": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(started_at)),
+        "ended_at": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(ended_at)),
+        "wall_ms": int(wall_s * 1000),
+        "retries": retries,
+        "review_verdict": review_verdict,
+    }
+
+
 @dataclass
 class Runner:
     document: ContractDocument
@@ -318,6 +341,9 @@ class Runner:
     #: manifest 会如实写 unknown，不编一个模型名。
     model_name: str = ""  # blame: whitelist — 只是记录字段，不参与任何判定
     contract_path: str = ""  # blame: whitelist — 只是记录字段（拿去算契约文件 sha256）
+    #: ★★ C6：``summary.json`` 的读数（块级 start/end/墙钟/重试/审查 + run 级峰值并发/写锁等待）。
+    #: 默认 ``False`` ⇒ 报告里**一个字节都不加**（与今天逐字相同）；开起来才写这些字段。
+    readings: bool = False  # blame: whitelist — 只加报告字段，不参与任何判定
 
     # -- the pipeline ------------------------------------------------------ #
 
@@ -614,12 +640,16 @@ class Runner:
         verify_reports: dict[str, str] = {}
         #: verify 块的裁决单独收：它们不是 worker 块，不能进 `verdicts` 的分母。
         verify_verdicts: dict[str, Verdict] = {}
+        #: ★★ C6：块级读数。只有 `self.readings` 才写进报告；默认空 ⇒ 报告逐字不变。
+        block_readings: dict[str, dict[str, Any]] = {}
+        run_readings: dict[str, Any] = {"peak_concurrency": 1, "write_lock_waits": 0}
         if self.parallel <= 1:
             # ★ 默认路径：**逐字**沿用重构前的串行行为（不传新参数时一个字节都不变）。
             for subtask in plan.subtasks:
                 # ★ 现场记录：块边界 + 耗时 + 退出原因（`block/start` / `block/end`）。
                 block_start_seq = self._trace_block_start(subtask)
                 block_started = time.monotonic()
+                block_started_at = time.time()
                 outcome = None
                 try:
                     if subtask.mode == "verify":
@@ -665,8 +695,13 @@ class Runner:
                     self._trace_block_end(
                         subtask, block_started, block_start_seq, outcome
                     )
+                    if self.readings:
+                        block_readings[subtask.id] = _readings_row(
+                            started_at=block_started_at,
+                            wall_s=time.monotonic() - block_started,
+                        )
         else:
-            self._run_parallel(
+            run_readings = self._run_parallel(
                 plan=plan,
                 bundle=bundle,
                 ontology=ontology,
@@ -682,7 +717,8 @@ class Runner:
                 decisions=decisions,
                 verify_reports=verify_reports,
                 verify_verdicts=verify_verdicts,
-            )
+                readings=block_readings if self.readings else None,
+            ) or run_readings
 
         # ★ `#63`: 装配关只拿 pieces —— 两个块的候选从来不会被放在一起，于是
         #   "两个权威源对同一实体给出不同值"这件事在架构上测不到。这里在块跑完之后
@@ -770,6 +806,11 @@ class Runner:
                 blocks=self._block_rows(plan) if self.worker_pool is not None else (),
                 capability_matching=self._matching_view(assembly),
                 exit_reason=self.exit_reason,
+                readings=(
+                    {"blocks": block_readings, "run": run_readings}
+                    if self.readings
+                    else None
+                ),
             )
             reports.write(self.report_dir)
 
@@ -1261,7 +1302,8 @@ class Runner:
         decisions: list[Convergence],
         verify_reports: dict[str, str] | None = None,  # blame: whitelist — 只为把报告路径带回 run()
         verify_verdicts: dict[str, Verdict] | None = None,  # blame: whitelist — 同上，只做记账
-    ) -> None:
+        readings: dict[str, dict[str, Any]] | None = None,  # blame: whitelist — C6 块级读数，不参与判定
+    ) -> dict[str, Any]:
         """Run blocks concurrently, but keep every shared write on the main thread.
 
         ★ 调度规则（三条，硬约束）：
@@ -1298,11 +1340,15 @@ class Runner:
         main_traces = self.runtime.traces
         unstarted = list(plan.subtasks)
         finished: set[str] = set()
-        running: dict[Future[_BlockOutcome], tuple[Subtask, BlockRuntime]] = {}
+        running: dict[Future[_BlockOutcome], tuple[Subtask, BlockRuntime, float, float]] = {}
         outcomes: dict[str, _BlockOutcome] = {}
         workers = max(1, min(self.parallel, len(plan.subtasks))) if plan.subtasks else 1
         reports = verify_reports if verify_reports is not None else {}
         verify_marks = verify_verdicts if verify_verdicts is not None else {}
+        #: ★★ C6：run 级读数。`peak_concurrency` 是**实测**同时在跑的块数（不是配置值）；
+        #: `write_lock_waits` 要等 C2 的 workspace 单写者锁落地才有非零值，今天恒 0。
+        peak_concurrency = 0
+        write_lock_waits = 0
         with ThreadPoolExecutor(max_workers=workers) as pool:
             while unstarted or running:
                 # ★ verify 块在**主线程**跑：它是流程节点，不 spawn worker、不占并发槽、
@@ -1320,6 +1366,8 @@ class Runner:
                     if ready_verify is None:
                         break
                     unstarted.remove(ready_verify)
+                    verify_started_at = time.time()
+                    verify_started = time.monotonic()
                     outcome = self._run_verify_block(
                         ready_verify,
                         plan=plan,
@@ -1342,9 +1390,16 @@ class Runner:
                     finished.add(ready_verify.id)
                     reports[ready_verify.id] = str(outcome.gate_detail.get("verify_report", ""))  # blame: whitelist — 报告路径只是展示
                     verify_marks[ready_verify.id] = outcome.verdict
+                    if readings is not None:
+                        readings[ready_verify.id] = _readings_row(
+                            started_at=verify_started_at,
+                            wall_s=time.monotonic() - verify_started,
+                        )
                 while unstarted and len(running) < self.parallel:
                     busy = {
-                        block.partition for block, _runtime in running.values() if block.partition is not None
+                        block.partition
+                        for block, _runtime, _started, _started_at in running.values()
+                        if block.partition is not None
                     }
                     ready = next(
                         (
@@ -1362,6 +1417,8 @@ class Runner:
                     runtime = self._new_block_runtime(factory)
                     runtime.context = context
                     self._seed_traces(runtime, main_traces)
+                    started_at = time.time()
+                    started = time.monotonic()
                     # ★ 传**快照**：worker 读这三份映射时主线程仍会写它们。
                     future = pool.submit(
                         self._run_one,
@@ -1378,7 +1435,8 @@ class Runner:
                         runtime=runtime,
                         event_log=runtime.event_log,
                     )
-                    running[future] = (ready, runtime)
+                    running[future] = (ready, runtime, started, started_at)
+                    peak_concurrency = max(peak_concurrency, len(running))
                 if not running:
                     # ★ 主线程刚跑完最后一个 verify 块 ⇒ unstarted 已空，正常收车。
                     if not unstarted:
@@ -1387,9 +1445,14 @@ class Runner:
                     raise RuntimeError(f"no block is ready and none is running (dependency cycle?): {stuck}")
                 done, _pending = wait(tuple(running), return_when=FIRST_COMPLETED)
                 for future in done:
-                    block, runtime = running.pop(future)
+                    block, runtime, started, started_at = running.pop(future)
                     outcome = future.result()
                     outcomes[block.id] = outcome
+                    if readings is not None:
+                        readings[block.id] = _readings_row(
+                            started_at=started_at,
+                            wall_s=time.monotonic() - started,
+                        )
                     # ★ 立刻 merge：下游块要读 pieces / handoffs / commits。
                     self._merge(
                         outcome,
@@ -1414,6 +1477,10 @@ class Runner:
             if block_id in outcomes
             for entry in outcomes[block_id].runtime.traces.dropped
         ]
+        return {
+            "peak_concurrency": max(1, peak_concurrency),
+            "write_lock_waits": write_lock_waits,
+        }
 
     def _new_block_runtime(self, factory: Callable[[], BlockRuntime]) -> BlockRuntime:
         """One isolated runtime per block; sharing any of it would串状态."""
