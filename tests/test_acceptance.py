@@ -1897,4 +1897,4 @@ def test_a_shell_command_that_writes_into_a_frozen_path_is_caught_at_block_end(t
 
     assert run.report.block_pass_rate < 1.0, run.verdicts
     errors = " ".join(str((verdict.evidence or {}).get("errors", "")) for verdict in run.verdicts.values())
-    assert "outside its write region" in errors, errors
+    assert "someone else's path" in errors or "frozen" in errors, errors

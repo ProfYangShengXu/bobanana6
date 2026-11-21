@@ -493,7 +493,7 @@ class BoundWorkspace:
             raise error(
                 render_rejection(
                     "frozen_path",
-                    what=f"block may not {verb} {normalized!r}: it is someone else's deliverable or a declared source",
+                    what=f"block may not {verb} {normalized!r}: it is someone else's deliverable or a declared source; its write region is {sorted(allowed)!r}",
                     next_step="改写到你的写区里的路径，不要改这个文件",
                     example=f"files.write path='{first}' content='...'",
                 )

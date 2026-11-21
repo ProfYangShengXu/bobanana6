@@ -479,7 +479,7 @@ class CandidateFormatError(ValueError):
         # ★ §形式主义-3：模型看到的那一句统一成「发生了什么 / 下一步 / 例子」三段。
         #   **只改文案**：code 原样保留（外部按 code 分支），problem/got 也不动。
         if code in RENDERED_CODES:
-            expected = render_for_code(code, problem=problem, fallback=expected)
+            problem = render_for_code(code, problem=problem, fallback=expected)
         self._feedback: dict[str, Any] = {"code": code, "problem": problem, "got": got, "expected": expected}
 
     def feedback(self) -> Mapping[str, Any]:
@@ -1861,7 +1861,7 @@ class LoopIOImpl(LoopIO):
     frozen_paths: tuple[str, ...] | None = None
     #: ★ §形式主义-2：块末 diff 出、但**不登记为产物**的写区外文件（临时文件/草稿）。
     #: 只用于事件流与报告那一行「已忽略 N 个…」；判定不读它。
-    ignored_artifacts: list[str] = field(default_factory=list)
+    ignored_artifacts: list[str] = field(default_factory=list)  # blame: whitelist — 报告用；判定不读
     #: ★★ 契约声明的、**约束本块产物**的判据（`content_checks.invariants`，**原样**）。
     #:
     #: 为什么必须走到模型眼前：判据里带**规格常量**（容差 `tol`、单位、口径），

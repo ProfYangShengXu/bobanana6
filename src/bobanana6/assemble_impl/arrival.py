@@ -77,7 +77,7 @@ class ArrivalConfigError(ValueError):
     """白名单把真实该到达模型的字段吞了 —— 配置错误，启动即拒。"""
 
 
-def check_internal_fields(internal: frozenset[str] | set[str] = INTERNAL_FIELDS) -> None:
+def check_internal_fields(internal: frozenset[str] | set[str] = INTERNAL_FIELDS) -> None:  # blame: whitelist — 模块常量即默认值
     """白名单不许包含模型可见字段（防止它变成"什么都往里塞"的垃圾桶）。"""
     bad = sorted(set(internal) & MODEL_VISIBLE_FIELDS)
     if bad:
@@ -102,8 +102,8 @@ def _present(value: Any) -> bool:
 
 def arrival_problems(
     contract: Any,
-    brief_keys: frozenset[str] | set[str] = BRIEF_KEYS,
-    internal_fields: frozenset[str] | set[str] = INTERNAL_FIELDS,
+    brief_keys: frozenset[str] | set[str] = BRIEF_KEYS,  # blame: whitelist — 模块常量即默认值
+    internal_fields: frozenset[str] | set[str] = INTERNAL_FIELDS,  # blame: whitelist — 模块常量即默认值
 ) -> tuple[str, ...]:
     """哪些契约字段既没进 brief、也没登记为内部字段。空元组 = 全到达。"""
     check_internal_fields(internal_fields)  # type: ignore[arg-type]
@@ -121,8 +121,9 @@ def arrival_problems(
     return tuple(problems)
 
 
-#: 提示词里可能点名的工具族前缀（只认这些，避免把题面里的 `django.utils` 误判成工具）。
-_TOOL_FAMILY_RE = re.compile(r"\b(task|sources|files|shell|semantics|check|traces)\.[a-z_]+")
+#: 只强制 §1 按菜单**整段渲染**的两族（`semantics` / `check`）；`files`/`shell`/`sources`
+#: 在无工作区/无来源的部署里仍是基础提示的一部分，不能拿它误报。
+_TOOL_FAMILY_RE = re.compile(r"\b(semantics|check)\.[a-z_]+")
 
 
 def prompt_tool_problems(system: str, menu_names: set[str] | frozenset[str]) -> tuple[str, ...]:

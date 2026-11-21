@@ -38,7 +38,7 @@ def test_write_outside_region_is_rendered(tmp_path: Path) -> None:
     with pytest.raises(CandidateFormatError) as refused:
         io._persist_files(json.dumps({"files": {"other.csv": ""}}), None)
     assert refused.value.feedback()["code"] == "write_outside_region"
-    _sections(refused.value.feedback()["expected"])
+    _sections(refused.value.feedback()["problem"])
 
 
 def test_frozen_path_is_rendered(tmp_path: Path) -> None:
@@ -66,7 +66,7 @@ def test_json_parse_failure_is_rendered() -> None:
     with pytest.raises(CandidateFormatError) as refused:
         parse_candidate("The answer is: {}", subtask=subtask("T-01", output="panel.csv"), source_id="x")
     assert refused.value.feedback()["code"] == "not_json"
-    _sections(refused.value.feedback()["expected"])
+    _sections(refused.value.feedback()["problem"])
 
 
 def test_not_read_is_rendered(tmp_path: Path) -> None:
@@ -77,7 +77,7 @@ def test_not_read_is_rendered(tmp_path: Path) -> None:
     with pytest.raises(CandidateFormatError) as refused:
         io.produce(_state())
     assert refused.value.feedback()["code"] == "not_read"
-    _sections(refused.value.feedback()["expected"])
+    _sections(refused.value.feedback()["problem"])
 
 
 def test_an_empty_next_step_is_rejected() -> None:

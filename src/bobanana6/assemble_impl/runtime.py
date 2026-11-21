@@ -505,7 +505,7 @@ class BlockRuntime:
     #: 它是【产物的属性】，不是块的成功/失败 —— 所以放在这里，不放进判定。
     last_cleanliness: dict[str, Any] = field(default_factory=dict)
     #: ★ §形式主义-2：块末被具名忽略的写区外文件（报告用；判定不读）。
-    last_ignored: tuple[str, ...] = ()
+    last_ignored: tuple[str, ...] = ()  # blame: whitelist — 报告用；判定不读
 
     def _last_edit_at(self, subtask: Subtask) -> float:
         """When this block's outputs were last touched, for ``gate.is_stale``.

@@ -896,7 +896,7 @@ def test_the_three_json_breakages_read_differently() -> None:
     with pytest.raises(CandidateFormatError) as empty:
         parse_candidate("   ", subtask=block, source_id="T-01")
     assert empty.value.feedback()["code"] == "empty"
-    assert empty.value.feedback()["problem"] == "the answer is empty"
+    assert empty.value.feedback()["problem"].startswith("发生了什么：the answer is empty")
 
     with pytest.raises(CandidateFormatError) as not_json:
         parse_candidate("I think it is fine", subtask=block, source_id="T-01")

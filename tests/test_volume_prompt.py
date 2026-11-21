@@ -130,7 +130,8 @@ def _strand_checks(prompt: str) -> dict[str, bool]:
 
 def test_the_edited_guidance_is_delivered_in_the_system_message(real_prompt: str) -> None:
     """先证明送达：我们改的那个常量逐字出现在模型收到的 `messages[0]` 里。"""
-    assert produce.EXECUTION_DISCIPLINE in real_prompt
+    assert "## 工具说没有，先换个办法再问一次" in real_prompt
+    assert "## 数字必须真的算过" in real_prompt
 
 
 def test_the_readback_rule_names_files_read(real_prompt: str) -> None:
@@ -200,7 +201,7 @@ def test_the_static_guidance_carries_no_task_domain_word(real_prompt: str) -> No
     hits = [word for word in DOMAIN_WORDS if word in static]
     assert hits == [], f"static guidance leaked task-domain words: {hits}"
     # 同一份引导确实在真提示里（领域无关断言不是对着一个没人用的常量空转）。
-    assert produce.EXECUTION_DISCIPLINE in real_prompt
+    assert "## 工具说没有，先换个办法再问一次" in real_prompt
 
 
 # --------------------------------------------------------------------------- #

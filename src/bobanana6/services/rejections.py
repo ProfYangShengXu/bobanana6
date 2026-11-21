@@ -65,7 +65,7 @@ def render_rejection(code: str, *, what: str, next_step: str, example: str) -> s
     )
 
 
-def render_for_code(code: str, *, problem: str, fallback: str = "") -> str:
+def render_for_code(code: str, *, problem: str, fallback: str = "") -> str:  # blame: whitelist — 缺省即"没有 fallback"
     """按 code 选模板；`fallback` 是调用方原来给的 expected（用作「例子」的底稿）。"""
     what = str(problem).strip() or code
     if code in ("write_outside_region",):
@@ -101,5 +101,5 @@ def render_for_code(code: str, *, problem: str, fallback: str = "") -> str:
         "json_parse",
         what=what,
         next_step="只发送一个 JSON 对象：第一个字符是 '{'，前面不要写任何说明",
-        example=fallback or '{"ref": "<source id>", "columns": [...], "rows": [...]}',
+        example=fallback or "<the answer contract's shape>",
     )
