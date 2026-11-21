@@ -531,13 +531,15 @@ class BoundWorkspace:
         if frozen:
             # ★ frozen 规则优先级更高（安全边界）。§形式主义-3：文案改成三段，
             #   并说清"这是别人的交付物 / 任务来源"，别再教错规则。
-            first = sorted(allowed)[0] if allowed else "<your output>"
             raise error(
                 render_rejection(
                     "frozen_path",
-                    what=f"block may not {verb} {normalized!r}: it is someone else's deliverable or a declared source; its write region is {sorted(allowed)!r}",
-                    next_step="改写到你的写区里的路径，不要改这个文件",
-                    example=f"files.write path='{first}' content='...'",
+                    what=(
+                        f"block may not {verb} {normalized!r}: it is frozen (another block's "
+                        "deliverable or a task-declared source), so it cannot be changed"
+                    ),
+                    next_step="改写到你的产物路径；临时文件写到工作区里任何非 frozen 的路径（例如 'scratch.tmp'）",
+                    example="files.write path='scratch.tmp' content='...'",
                 )
             )
         if may_write(path, self.write_region, self.frozen_paths):

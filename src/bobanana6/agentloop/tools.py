@@ -96,7 +96,12 @@ def parse_tool_arguments(raw_arguments: Any) -> Mapping[str, Any]:
     try:
         parsed = json.loads(raw_arguments)
     except (json.JSONDecodeError, TypeError) as exc:
-        raise ToolCallError("tool arguments are not valid JSON") from exc
+        # ★ 形式主义文案⑪：字节级错误必须给位置与片段，否则下一轮几乎必然原样重发。
+        raise ToolCallError(
+            f"tool arguments are not valid JSON: {exc} "
+            f"(you sent: {str(raw_arguments)[:80]!r}); "
+            "re-send the same call with a valid JSON object and keep the other arguments unchanged"
+        ) from exc
     if not isinstance(parsed, dict):
         raise ToolCallError("tool arguments must be a JSON object")
     return parsed

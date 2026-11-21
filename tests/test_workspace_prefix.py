@@ -94,8 +94,9 @@ def test_a_frozen_path_keeps_its_own_refusal(tmp_path: Path) -> None:
     with pytest.raises(WriteOutsideRegion) as error:
         workspace.write("workspace/other.md", "x")
     message = str(error.value)
-    assert "its write region is" in message, message
-    assert "you are already inside" not in message, message
+    assert "frozen" in message, message
+    assert "cannot be changed" in message, message
+    assert "its write region is" not in message, message
 
 
 # --------------------------------------------------------------------------- #

@@ -1322,7 +1322,7 @@ def _file_payloads(
     document: Mapping[str, Any],
     reject: Callable[..., NoReturn],
     *,
-    workspace_root: Path | None = None,
+    workspace_root: Path | None = None,  # blame: whitelist — 缺省即只收相对路径
 ) -> Mapping[str, str]:
     """`{"files": {相对路径: 原文}}` -> 校验过的 {path: text}（空映射 = 不是代码类答案）。
 
@@ -1395,7 +1395,7 @@ def parse_candidate(
     hit_output_cap: bool = False,
     read_own_sources: bool = False,
     #: §形式主义③：答案 `files` 的工作区内绝对路径按这个根折成相对（None = 只收相对）。
-    workspace_root: Path | None = None,
+    workspace_root: Path | None = None,  # blame: whitelist — 缺省即只收相对路径
     #: ★ 规格 C①：本块**声明的**对账关系（空 = 逐值相同，第一道工序语义逐字不变）。
     reconcile_declaration: Sequence[Mapping[str, Any]] = (),
     observe: Callable[[Mapping[str, Any]], None] | None = None,
@@ -2701,11 +2701,11 @@ class LoopIOImpl(LoopIO):
         ]
         if hard:
             raise CandidateFormatError(
-                f"block {self.subtask.id!r} changed {hard!r}, which is someone else's path "
-                f"(frozen); its write region is {allowed!r}",
+                f"block {self.subtask.id!r} changed {hard!r}, which is frozen (another block's "
+                f"deliverable or a task-declared source); it cannot be changed",
                 code="write_outside_region",
                 got=text[:200],
-                expected=f"write only inside {allowed!r}; leave frozen paths untouched",
+                expected="leave frozen paths untouched; temp files may go anywhere non-frozen",
             )
         # ③ 其它写区外文件 = 临时文件/草稿：不登记为产物，只记一条「已忽略」。
         ignored = [

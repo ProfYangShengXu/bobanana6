@@ -63,5 +63,6 @@ def test_the_frozen_boundary_still_hard_rejects(tmp_path: Path) -> None:
     with pytest.raises(CandidateFormatError) as refused:
         io._reconcile_workspace(_candidate(), "{}")
     assert refused.value.feedback()["code"] == "write_outside_region"
-    assert "someone else's path" in refused.value.feedback()["problem"]
+    assert "frozen" in refused.value.feedback()["problem"]
+    assert "cannot be changed" in refused.value.feedback()["problem"]
     assert io.ignored_artifacts == []

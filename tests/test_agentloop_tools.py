@@ -197,3 +197,16 @@ def test_per_turn_call_cap_blocks() -> None:
 def test_guardrail_config_validation() -> None:
     with pytest.raises(ValueError):
         GuardrailConfig(repeat_block_after=-1)
+
+
+def test_invalid_arguments_name_the_position_and_a_snippet() -> None:
+    """形式主义文案⑪：字节级错误必须给行列 + 前 80 字 + 下一步，否则下一轮原样重发。"""
+    from bobanana6.agentloop.tools import ToolCallError, parse_tool_arguments
+
+    with pytest.raises(ToolCallError) as refused:
+        parse_tool_arguments('{"a": }')
+    text = str(refused.value)
+    assert "line 1" in text, text
+    assert "column" in text, text
+    assert "you sent" in text and '{"a": }' in text, text
+    assert "re-send" in text, text

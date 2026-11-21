@@ -115,7 +115,8 @@ def test_reading_a_frozen_path_is_refused_by_name(tmp_path: Path) -> None:
         # ★ 一个读失败绝不能报"你不能写"（那会让归因读错层）。
         assert not isinstance(error.value, WriteOutsideRegion)
         assert "may not read" in str(error.value)
-        assert "write region" in str(error.value)
+        assert "frozen" in str(error.value)
+        assert "cannot be changed" in str(error.value)
 
     # ★ 别名也不行：写区里种一个软链指到 frozen 的目标时，只按**名字**判权限会让
     #   `files.read('mine.csv')` 读到 `other/out.csv`。必须按 `_inside` 解析出的
