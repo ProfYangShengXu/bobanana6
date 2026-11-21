@@ -34,6 +34,7 @@ from .model import (
     Candidate,
     ConstraintBundle,
     Limits,
+    PlanCosts,
     Provenance,
     Snapshot,
     SplitPlan,
@@ -42,7 +43,13 @@ from .model import (
 from .provenance import unreachable_points
 from .split import subtask_layers
 
-__all__ = ["AssemblyReport", "AssemblyViolation", "check_assembly", "match_blocks"]
+__all__ = [
+    "AssemblyReport",
+    "AssemblyViolation",
+    "check_assembly",
+    "derive_costs",
+    "match_blocks",
+]
 
 CHECKS: tuple[str, ...] = (
     "global_invariant",
@@ -75,6 +82,17 @@ class AssemblyReport:
 
     def codes(self) -> tuple[str, ...]:
         return tuple(v.check for v in self.violations)
+
+
+def derive_costs(plan: SplitPlan) -> PlanCosts:
+    """§形式主义⑦：计划没声明成本时按块数派生一个保守估算。
+
+    公式与 `decompose.strategies.estimate_costs` 同形（merge=n-1，execute=10n），
+    但**不能** import 它：`core/` 必须零依赖、且依赖箭头只指进来。派生值只用于
+    让装配不因"缺估算"整体失败；显式声明的非法值（≤0）仍由 `check_assembly` 判死。
+    """
+    blocks = max(1, len(plan.subtasks))
+    return PlanCosts(merge=float(max(0, blocks - 1)), execute=float(10 * blocks))
 
 
 def match_blocks(blocks: tuple[BlockSpec, ...], workers: tuple[WorkerCapabilities, ...]) -> MatchResult:

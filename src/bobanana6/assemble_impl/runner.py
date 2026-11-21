@@ -46,7 +46,7 @@ from ..agentloop.brief import render_coverage_obligation
 from ..agentloop.events import EventLog
 from ..agentloop.metrics import text_tool_call_metrics, tool_metrics
 from ..contract import SOURCE_KIND_RESEARCH, ContractDocument
-from ..core.assemble import AssemblyReport, check_assembly
+from ..core.assemble import AssemblyReport, check_assembly, derive_costs
 from ..core.capabilities import BlockSpec, Capability, WorkerCapabilities
 from ..core.checkers import check_kind
 from ..core.checkers.base import CheckContext
@@ -703,6 +703,24 @@ class Runner:
                 },
             )
         convergence = self._aggregate(decisions, cross_block=cross_block)
+        # ★ §形式主义⑦：分块器没算成本 ⇒ 按块数派生保守估算并记一条事件，不让
+        #   "缺估算"把已经跑完的所有块作废；显式 ≤0 仍由 core 判死。
+        if plan.costs is None:
+            derived = derive_costs(plan)
+            plan = replace(plan, costs=derived)
+            self.event_log.record(
+                kind="gate_check",
+                task_id=contract.task_id,
+                worker_id="runner",
+                at=self.epoch(),
+                ok=True,
+                detail={
+                    "gate": "cost_defaulted",
+                    "blocks": len(plan.subtasks),
+                    "merge": derived.merge,
+                    "execute": derived.execute,
+                },
+            )
         assembly = check_assembly(
             plan,
             contract,
