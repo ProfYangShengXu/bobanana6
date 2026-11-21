@@ -118,6 +118,7 @@ from ..sources import (
 )
 from ..sources.prefetch import checklist_problems, read_materials_text
 from ..sources.research import ResearchNeedsAuthorization, ResearchUnavailable
+from .arrival import BRIEF_KEYS, arrival_problems
 from .produce import artifact_from_disk, constraint_applies_to, write_verify_report
 from .runtime import (
     BlockDeclined,
@@ -476,6 +477,15 @@ class Runner:
 
     def _run(self) -> RunResult:
         contract = self.document.contract
+        # ★ §形式主义-4②：装配点到达检查 —— 契约字段要么进 brief、要么登记为内部；
+        #   不通过就在 1 秒内失败，而不是跑三小时才发现 notes 从来没到达模型。
+        missed = arrival_problems(contract, BRIEF_KEYS)
+        if missed:
+            raise RunRefused(
+                "arrival",
+                f"{', '.join(missed)} 未到达模型且未登记为内部字段",
+                ("field_not_delivered",),
+            )
         # ★★ 过程级信息交换（ARTEX 机制 ②）：**一次 run 一份**过程记录。
         #   在这里重置，是为了"同一个 Runner 被复用两次"时不会把上一轮的过程带进来
         #   （那会让下游检索到别的 run 的现场 —— 比没有更糟）。

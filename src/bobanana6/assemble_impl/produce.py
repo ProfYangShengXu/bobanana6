@@ -79,6 +79,7 @@ from ..services.trace_record import (
 )
 from ..services.rejections import RENDERED_CODES, render_for_code
 from ..services.traces import TraceStore
+from .arrival import prompt_tool_problems
 from ..services.workspace import (
     MAX_WRITE_BYTES,
     WorkspaceError,
@@ -2020,6 +2021,10 @@ class LoopIOImpl(LoopIO):
         #   缺了它，块只知道要产出一个文件名，不知道那个文件里该有什么。
         if contract.goal.strip() and "what_this_task_is" not in constant_entries:
             brief["what_this_task_is"] = contract.goal
+        # ★ §形式主义-4：`notes` 原来两边都不是（不进 brief、不登记 internal）⇒ 100% 无效。
+        #   这里让它真的到达模型；启动检查（`arrival_problems`）会继续抓"以后又漏一个"。
+        if contract.notes.strip() and "notes" not in constant_entries:
+            brief["notes"] = contract.notes
         nature = task_nature(contract, self.judge.bundle, self.subtask)
         if nature and "task" not in constant_entries:
             # ★ 块级 goal 只说了"产出哪个文件"；本任务的性质与验收要求由契约派生（`#44`）。
@@ -2114,6 +2119,14 @@ class LoopIOImpl(LoopIO):
                     "role": "user",
                     "content": "★ 以下是壳替你取好的输入（原文，未改动）：\n" + json.dumps(delivered, ensure_ascii=False),
                 }
+            )
+        # ★ §形式主义-4①：提示词里点名的工具族，必须在本块菜单（可派发超集）里。
+        tool_problems = prompt_tool_problems(
+            str(head[0]["content"]), {spec.name for spec in self.toolset.servable_specs()}
+        )
+        if tool_problems:
+            raise RuntimeError(
+                f"block {self.subtask.id!r} prompt names tool families missing from its menu: {tool_problems}"
             )
         return [*head, *(dict(message) for message in state.messages)]
 
