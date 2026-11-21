@@ -80,6 +80,7 @@ from ..services.trace_record import (
 from ..services.rejections import RENDERED_CODES, render_for_code
 from ..services.traces import TraceStore
 from .arrival import prompt_tool_problems
+from .final_envelope import FinalEnvelopeError, unwrap_final_envelope
 from ..services.workspace import (
     MAX_WRITE_BYTES,
     WorkspaceError,
@@ -2424,7 +2425,18 @@ class LoopIOImpl(LoopIO):
         #   它收到的第一句才是"你还没读过任何来源"，而不是"ref 缺了"。
         # （同族的第三种写法：`"Let me read the sources."` → `"read sources"` →
         #   `"Need to read sources first."` —— 说与做之间断了。）
-        missing_ref = self._read_gate_missing(response.text)
+        # ★ CU-BB6-08：答案入口认一种信封（`{"final": "<json object>"}`）。严格四条件由
+        #   `unwrap_final_envelope` 一条条判；不满足就按 `not_json` 报（不吞、不猜）。
+        answer_text: str | None
+        answer_error: CandidateFormatError | None = None
+        try:
+            answer_text = unwrap_final_envelope(response.text)
+        except FinalEnvelopeError as envelope:
+            answer_text = None
+            answer_error = CandidateFormatError(
+                str(envelope), code="not_json", got=response.text[:400], expected=EXPECTED_SHAPE
+            )
+        missing_ref = self._read_gate_missing(answer_text) if answer_text is not None else None
         if self._must_read_sources() and missing_ref is not None:
             problem = (
                 "this block may read its sources and has read none; an answer cannot come "
@@ -2448,8 +2460,12 @@ class LoopIOImpl(LoopIO):
                     notice=render_for_code("not_read", problem=problem, fallback=expected),
                 )
             raise CandidateFormatError(problem, code="not_read", got=response.text[:400], expected=expected)
+        parsed_text: str | None = None
         try:
-            candidate = self._parse_answer(response.text, cap, response.usage)
+            if answer_text is None:
+                raise answer_error  # type: ignore[misc]
+            candidate = self._parse_answer(answer_text, cap, response.usage)
+            parsed_text = answer_text
         except CandidateFormatError as rejected:
             # ★★ 它想交卷，但**信封没封好**（散文 / ```json 包着 / 截断 / 交了个非对象）
             #   —— 不是废卷。今天：这一轮被格式门判死，下一轮才挂上 schema；下一轮它交出
@@ -2473,13 +2489,20 @@ class LoopIOImpl(LoopIO):
                 )
             response = retry
             try:
-                candidate = self._parse_answer(retry.text, cap, retry.usage)
+                retry_text = unwrap_final_envelope(retry.text)
+            except FinalEnvelopeError as envelope:
+                raise CandidateFormatError(
+                    str(envelope), code="not_json", got=retry.text[:400], expected=EXPECTED_SHAPE
+                ) from envelope
+            try:
+                candidate = self._parse_answer(retry_text, cap, retry.usage)
+                parsed_text = retry_text
             except CandidateFormatError as second:
                 # 重问也没封好 ⇒ 才走原来的失败路径（反馈的是**重问那一次**的错，更贴切）。
                 self._declare_model_failure(second)
                 raise
         if candidate.files:
-            self._persist_files(response.text, candidate)
+            self._persist_files(parsed_text or response.text, candidate)
         candidate = self._reconcile_workspace(candidate, response.text)
         return TurnProposal(candidate=candidate, text=response.text)
 
