@@ -1838,6 +1838,9 @@ class LoopIOImpl(LoopIO):
     #: ★ 只在【被授权读来源】的块上生效（`authorized_sources` 非空）——
     #:   纯合并块本来就读不到来源，不该被这条拦住。
     read_sources: bool = False
+    #: ★ CU-BB6-07：真正读过的 ref 集合（`sources.*` 成功时从参数/回执的 `ref` 收）。
+    #: 与 `read_sources` 并存：布尔管旧门，集合管"答案引用的那个 ref 到底读没读"。
+    read_source_refs: set[str] = field(default_factory=set)  # blame: whitelist — 已读 ref 集合，判定用
     #: ★★ 上一轮模型是否发了工具调用 —— 决定下一轮要不要锁成答案形状。
     #: 「还在调工具」= 还在干活；「没调」= 在答题。锁 schema 会禁掉工具调用，
     #: 所以只能在它确实在答题的那一轮锁（见 `wants_structured_output`）。
@@ -2421,11 +2424,16 @@ class LoopIOImpl(LoopIO):
         #   它收到的第一句才是"你还没读过任何来源"，而不是"ref 缺了"。
         # （同族的第三种写法：`"Let me read the sources."` → `"read sources"` →
         #   `"Need to read sources first."` —— 说与做之间断了。）
-        if self._must_read_sources() and not self.read_sources:
+        missing_ref = self._read_gate_missing(response.text)
+        if self._must_read_sources() and missing_ref is not None:
             problem = (
                 "this block may read its sources and has read none; an answer cannot come "
                 "from sources it never opened"
             )
+            if missing_ref:
+                problem += (
+                    f" (ref {missing_ref!r} is neither inlined in the brief nor read via sources.*)"
+                )
             expected = (
                 "call sources.snapshot / sources.read / sources.grep to get the data first, "
                 "then answer from what you received"
@@ -3638,6 +3646,7 @@ class LoopIOImpl(LoopIO):
             #   失败的那次没拿到任何数据，不该用来开门。
             if result.ok and name.startswith("sources."):
                 self.read_sources = True
+                self.read_source_refs.update(self._result_source_refs(call, result))
         return results
 
     def _record_traces(
@@ -3776,6 +3785,67 @@ class LoopIOImpl(LoopIO):
                 block_id=self.subtask.id,
                 step=self.calls,
             )
+
+    @staticmethod
+    def _result_source_refs(call: Any, result: Any) -> set[str]:
+        """一次成功的 `sources.*` 读到了哪些 ref（参数里的 + 回执里的）。"""
+        refs: set[str] = set()
+        arguments = getattr(call, "arguments", None)
+        if isinstance(arguments, Mapping):
+            ref = arguments.get("ref")
+            if isinstance(ref, str) and ref.strip():
+                refs.add(ref.strip())
+        content = getattr(result, "content", None)
+        if isinstance(content, str):
+            try:
+                document = json.loads(content)
+            except (json.JSONDecodeError, TypeError):
+                document = None
+            if isinstance(document, Mapping):
+                ref = document.get("ref")
+                if isinstance(ref, str) and ref.strip():
+                    refs.add(ref.strip())
+        return refs
+
+    def _inlined_source_refs(self) -> set[str]:
+        """壳**真的**把哪些来源内联进了 brief —— 只有 `_statement_entry()` 有 ref+text 才算。"""
+        entry = self._statement_entry()
+        if not isinstance(entry, Mapping):
+            return set()
+        ref = entry.get("ref")
+        text = entry.get("text")
+        if isinstance(ref, str) and ref.strip() and isinstance(text, str) and text.strip():
+            return {ref.strip()}
+        return set()
+
+    @staticmethod
+    def _cited_ref(text: str) -> str | None:
+        """答案 JSON 里的 `ref`（解析不出 / 没有 ⇒ None，退回旧门）。"""
+        try:
+            document = json.loads(text)
+        except (json.JSONDecodeError, TypeError):
+            return None
+        if not isinstance(document, Mapping):
+            return None
+        ref = document.get("ref")
+        return ref.strip() if isinstance(ref, str) and ref.strip() else None
+
+    def _read_gate_missing(self, text: str) -> str | None:
+        """`not_read` 的 ref 级判据（`None` = 放行）。
+
+        * 答案引用了某个 ref：它必须在【壳内联的 statement】或【真读过的 ref】里；
+          否则返回该 ref（反例：已授权、没内联、没读过 ⇒ 仍报 not_read）。
+        * 答案没有 ref（散文/坏信封）：退回旧门 —— 没读过且没有内联题面才算缺。
+        """
+        inlined = self._inlined_source_refs()
+        cited = self._cited_ref(text)
+        if cited is not None:
+            if cited in inlined or cited in self.read_source_refs:
+                return None
+            return cited
+        if self.read_sources or inlined:
+            return None
+        return ""
 
     def _must_read_sources(self) -> bool:
         """这一块【只有来源一条取数路】吗（见 `produce` 里 read-before-produce 的注记）。

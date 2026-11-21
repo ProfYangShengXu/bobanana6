@@ -95,6 +95,7 @@ def test_a_read_after_the_notice_lets_the_answer_through(tmp_path: Path) -> None
     io = _not_read_io(tmp_path)
     io.produce(_state())  # first: notice
     io.read_sources = True
+    io.read_source_refs = {"panel-c"}  # a successful sources.read ref=panel-c
     proposal = io.produce(_state())
     assert proposal.candidate is not None, proposal
 
