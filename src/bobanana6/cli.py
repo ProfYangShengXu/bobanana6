@@ -194,6 +194,8 @@ def build_app(args: argparse.Namespace, *, env: Mapping[str, str] | None = None)
         # ★ 契约**声明**的硬约束 —— `add_verify_blocks` 用它给每个 write 块挂一个
         #   verify 块，`check_refs` 只取已声明的 id（不许现编）。
         constraints=document.hard,
+        # ★ C3：默认关 ⇒ 读块仍用现有 CSV 要点模板（逐字不变）。
+        read_compress=bool(getattr(args, "read_compress", False)),
     )
     event_log = EventLog()
     # ★ One limiter, shared by the block's model call and the summarizer callback.
@@ -411,6 +413,12 @@ def _parser() -> argparse.ArgumentParser:
         "--review",
         action="store_true",
         help="对每个写块跑一次代码审查，只出 finding（不进 reward；默认关）",
+    )
+    # ★ C3：读块压缩。默认关 ⇒ 现有 read_instruction 一个字都不改。
+    run.add_argument(
+        "--read-compress",
+        action="store_true",
+        help="读块按 TOCI 命题卷（claim|locator|condition|quote）压缩（默认关）",
     )
     return parser
 

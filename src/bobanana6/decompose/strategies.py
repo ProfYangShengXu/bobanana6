@@ -45,6 +45,7 @@ __all__ = [
     "LAYERED_SPLIT",
     "SIZE_AWARE_SPLIT",
     "STRATEGIES",
+    "TOCI_READ_INSTRUCTION",
     "VERIFY_BLOCK_FEWSHOT",
     "VERIFY_BLOCK_GUIDANCE",
     "Decomposer",
@@ -141,6 +142,22 @@ def add_verify_blocks(plan: SplitPlan, constraints: Sequence[Constraint]) -> Spl
     # ★ `verify_required=True` 留在这份计划上：之后即使有人把 verify 块删掉，
     #   `verify_coverage` 仍然要求覆盖（"删掉唯一验证者"不会静默变绿）。
     return replace(plan, subtasks=(*plan.subtasks, *appended), verify_required=True)
+
+
+#: ★★ C3：读块的 TOCI 命题卷指令。默认不用；`--read-compress` 打开时整段替换
+#: 现有的 CSV 要点模板（协议五步 + 七条不变量 + 行格式）。
+TOCI_READ_INSTRUCTION = """把你读到的材料压成【命题卷】，一行一条，字段固定为：
+claim | locator | condition | quote
+- claim 去指代、自包含（不许出现「它 / 该 / 上述 / 此」）；
+- locator 必须机械可跳（p<页>:<行起>-<行止> 或 §<节>:<段>），给不出锚点的行不许写；
+- condition 写适用条件（无条件写 -）；
+- quote 是原文里逐字存在的片段，≤40 字，是解压键，不是复述。
+五步：① 按结构切（标题/段落/表格行），切点落在句中就回退到句末；
+② 一句一命题，长句拆主句 + 条件句；③ 去指代；
+④ 记锚点与区间 sha（算不出就整条丢弃）；⑤ 只留「不可推断且漏了会错」的。
+必保项逐字保留：数字 / 日期 / 金额 / 单位 / 百分比 / 专名 / 否定词 / 条件词 / 量词边界。
+七条不变量：I1 无锚点不落盘 · I2 必保项逐字 · I3 去指代 · I4 同锚点同内容只留一条 ·
+I5 一行一条不折叠 · I6 同 span 同 id · I7 配额（C9≤200 / C7≤80 / C5≤40 字）。"""
 
 
 #: ★ 层次切分的能力开关（反证用）：`False` = 忽略契约里的 `depends_on`，回到改动前的形状。
@@ -242,6 +259,7 @@ def split_by_source(
     *,
     round: int = 1,
     version: int = 1,
+    read_compress: bool = False,  # blame: fail-closed — 缺省关，读块指令逐字不变
 ) -> SplitPlan:
     """One read block per source, then one write block per deliverable."""
     keys = _source_keys(contract, recon)
@@ -272,6 +290,7 @@ def split_by_source(
                 axis="source",
                 mode="read",
                 output_fields=_mapped(ontology, part_fields),
+                read_instruction=TOCI_READ_INSTRUCTION if read_compress else "",
             )
         )
     blocks.extend(_merge_blocks(contract, ontology, parts, interfaces, first_id=len(keys) + 1, axis="source"))
@@ -876,6 +895,7 @@ def split_read_then_product(
     round: int = 1,  # blame: fail-closed — 省略即第 1 轮，不隐式进入 refine
     version: int = 1,  # blame: fail-closed — 省略即 v1；计划版本只增不减
     block_budget: BlockBudget | None = None,  # blame: fail-closed — 缺省即"没声明单块容量"⇒不按大小拆/合，回落一份源一块
+    read_compress: bool = False,  # blame: fail-closed — 缺省关，读块指令逐字不变
 ) -> SplitPlan:
     """★★ 读层 + 产物层**两层叠加** —— 而不是在两者里挑一个。
 
@@ -950,9 +970,15 @@ def split_read_then_product(
                 for ref, start, end in windows
             )
             read_instruction = (
-                _read_output_instruction(input_chars=input_chars, output_floor=output_floor, output_cap=output_cap)
-                if windows and output_cap > 0
-                else ""
+                TOCI_READ_INSTRUCTION
+                if read_compress and windows
+                else (
+                    _read_output_instruction(
+                        input_chars=input_chars, output_floor=output_floor, output_cap=output_cap
+                    )
+                    if windows and output_cap > 0
+                    else ""
+                )
             )
             blocks.append(
                 Subtask(
@@ -1132,6 +1158,7 @@ class Decomposer:
         budget: RoundBudget | None = None,
         block_budget: BlockBudget | None = None,  # blame: fail-closed — 缺省即"调用方没声明单块容量"⇒读层回落一份源一块
         constraints: Sequence[Constraint] | None = None,  # None = 不启用 verify 生成（既有调用方逐字不变）
+        read_compress: bool = False,  # blame: fail-closed — 缺省关，读块指令逐字不变
     ) -> None:
         if strategy not in STRATEGIES:
             raise ValueError(f"unknown strategy {strategy!r}; expected one of {STRATEGIES}")
@@ -1142,6 +1169,8 @@ class Decomposer:
         #   （测试与旧调用方逐字不变）；空元组 = "声明了、但契约一条约束都没有"
         #   ⇒ 仍然生成（check_refs 引用系统合成的 AUTO-<id>），由覆盖率检查兜底。
         self._constraints = None if constraints is None else tuple(constraints)
+        # ★★ C3：读块是否改走 TOCI 命题卷。默认关 ⇒ 下面仍走现有的 CSV 要点模板。
+        self._read_compress = bool(read_compress)
         self._version = 0
 
     @property
@@ -1211,11 +1240,14 @@ class Decomposer:
                 round=round,
                 version=version,
                 block_budget=self._block_budget,
+                read_compress=self._read_compress,
             )
         if LAYERED_SPLIT and declared_dependencies(contract):
             return split_by_dependency(contract, ontology, recon, round=round, version=version)
         if self._strategy == "source":
-            return split_by_source(contract, ontology, recon, round=round, version=version)
+            return split_by_source(
+                contract, ontology, recon, round=round, version=version, read_compress=self._read_compress
+            )
         if self._strategy == "field":
             return split_by_field(contract, ontology, round=round, version=version)
         if self._strategy == "module":
