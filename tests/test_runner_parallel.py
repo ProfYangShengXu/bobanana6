@@ -317,12 +317,15 @@ def test_parallel_does_not_change_the_capability_declaration(tmp_path: Path) -> 
     assert "capability_short" not in enough.assembly_codes
 
 
-def test_parallel_with_a_workspace_is_refused_by_name(tmp_path: Path) -> None:
-    """★ 并发 + 工作区会改变"谁的改动算谁的" ⇒ 具名拒，不静默让判定分叉。"""
+def test_parallel_with_a_workspace_allows_reads_but_keeps_one_writer(tmp_path: Path) -> None:
+    """★ C2：工作区并发不再整条拒 —— 读块并行，写块由单写者锁约束。"""
     text = _two_source_text(tmp_path, "ws")
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
     runner = _parallel_runner(_runner(tmp_path, text, _two_source_client()), 4)
-    runner = replace(runner, workspace=tmp_path / "ws")
-    with pytest.raises(RunRefused) as refusal:
-        runner.run()
-    assert refusal.value.gate == "parallel"
-    assert refusal.value.codes == ("workspace_concurrency_unsupported",)
+    runner = replace(runner, workspace=workspace, readings=True)
+    result = runner.run()
+
+    assert result.ok is True, result.verdicts
+    summary = json.loads((tmp_path / "reports" / "summary.json").read_text(encoding="utf-8"))
+    assert summary["run"]["peak_concurrency"] == 2  # the two read blocks overlap

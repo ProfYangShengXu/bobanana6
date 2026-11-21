@@ -1573,20 +1573,9 @@ class Runner:
                 "parallel >= 2 requires runtime_factory: each block needs its own "
                 "BlockRuntime (traces / last_judge / gate are per-instance state)"
             )
-        if self.workspace is not None:
-            # ★★ fail-closed（不静默改变判定）：`WorkspaceLedger.changed()` 对整个工作区做
-            #   全树 diff，两个并发写者互相看得见对方的改动 ⇒ 兄弟块的**交付物**会被本块
-            #   误判成 `write_outside_region`（它的路径在 `frozen_paths` 里）。
-            #   在"块改动按路径归属"的共享写日志落地之前，并发 + 工作区会改变
-            #   谁通过/谁被拒 —— 所以这里具名拒，而不是让判定悄悄分叉。
-            raise RunRefused(
-                "parallel",
-                "parallel >= 2 is refused while a workspace is declared: the per-block "
-                "workspace ledger diffs the whole tree, so two concurrent writers cannot be "
-                "attributed without changing judgement semantics (a shared per-path write "
-                "journal is needed first)",
-                ("workspace_concurrency_unsupported",),
-            )
+        # ★★ C2：工作区并发不再是整条拒。写者由下面的**工作区单写者锁**约束：
+        #   同一时刻只允许一个 write 块在跑；读块不受限。两个 write 同时就绪 ⇒
+        #   具名拒 `workspace_write_lock`，不许"碰巧没撞"。
         order = [block.id for block in plan.subtasks]
         main_traces = self.runtime.traces
         unstarted = list(plan.subtasks)
@@ -1652,16 +1641,27 @@ class Runner:
                         for block, _runtime, _started, _started_at in running.values()
                         if block.partition is not None
                     }
-                    ready = next(
-                        (
-                            block
-                            for block in unstarted
-                            if block.mode != "verify"
-                            and self._inputs_ready(block, pieces, finished, producers)
-                            and not self._partition_conflict(block, busy)
-                        ),
-                        None,
+                    write_active = any(
+                        block.mode == "write"
+                        for block, _runtime, _started, _started_at in running.values()
                     )
+                    ready = None
+                    for block in unstarted:
+                        if block.mode == "verify":
+                            continue
+                        if not self._inputs_ready(block, pieces, finished, producers):
+                            continue
+                        if self._partition_conflict(block, busy):
+                            continue
+                        if self.workspace is not None and block.mode == "write" and write_active:
+                            raise RunRefused(
+                                "parallel",
+                                "two write blocks would run concurrently in one workspace; "
+                                "the workspace allows a single writer",
+                                ("workspace_write_lock",),
+                            )
+                        ready = block
+                        break
                     if ready is None:
                         break
                     unstarted.remove(ready)

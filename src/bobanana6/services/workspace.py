@@ -666,6 +666,8 @@ class BoundWorkspace:
         with target.open(mode, encoding="utf-8") as handle:
             handle.write(content)
         receipt = _written(root, target)
+        if self.ledger is not None:
+            self.ledger.note_write(path)
         if corrected_from is not None:
             receipt["path_corrected_from"] = corrected_from
         return receipt
@@ -777,6 +779,8 @@ class BoundWorkspace:
         self.write_budget.note_bytes(max(0, delta))
         target.write_text(text.replace(old_string, new_string), encoding="utf-8")
         receipt = {**_written(root, target), "replacements": replacements}
+        if self.ledger is not None:
+            self.ledger.note_write(path)
         if corrected_from is not None:
             receipt["path_corrected_from"] = corrected_from
         return receipt
@@ -897,6 +901,8 @@ class BoundWorkspace:
         self.write_budget.note_write(path)
         self.write_budget.note_bytes(max(0, delta))
         target.write_bytes(encoded)
+        if self.ledger is not None:
+            self.ledger.note_write(path)
         receipt = {**_written(root, target), "replacements": len(spans)}
         if corrected_from is not None:
             receipt["path_corrected_from"] = corrected_from
@@ -1400,6 +1406,9 @@ class WorkspaceLedger:
     region: tuple[str, ...] = ()
     used: bool = False
     _before: dict[str, str] | None = None
+    #: ★★ C2：按路径归属的写日志 ``path -> (before_sha, after_sha)``。写工具每次成功
+    #: 落盘都记一条，块末只对账"自己写过的 path"，不再靠全树 diff 猜归属。
+    _log: dict[str, tuple[str, str]] = field(default_factory=dict)  # blame: whitelist — 只做归属记录，不参与判定
 
     def note_use(self) -> None:
         """The first channel-2 call: remember the workspace as it was.
@@ -1413,13 +1422,32 @@ class WorkspaceLedger:
         self.used = True
         self._before = _digests(self.root) if self.root is not None else {}
 
+    def note_write(self, path: str) -> None:
+        """Record one path this block wrote, with its before/after digest."""
+        if self.root is None:
+            return
+        relative = _normalized(path)
+        before = (self._before or {}).get(relative)
+        after = ""
+        try:
+            after = hashlib.sha256((Path(self.root) / relative).read_bytes()).hexdigest()
+        except OSError:
+            after = ""
+        self._log[relative] = (before or "", after)
+
     def changed(self) -> tuple[str, ...]:
-        """Workspace-relative paths this block created or modified, sorted."""
+        """Workspace-relative paths this block created or modified, sorted.
+
+        ★ C2：有写日志时以日志里的 path 为准；``shell.run`` 的副作用仍由全树 diff
+        补上（那是无法逐条声明的写），但**并发写者已被工作区单写者锁挡住**，
+        所以全树 diff 不会再看到兄弟写者的交付物。
+        """
         if not self.used or self.root is None:
             return ()
         before = self._before or {}
         after = _digests(self.root)
-        return tuple(sorted(path for path, digest in after.items() if before.get(path) != digest))
+        observed = {path for path, digest in after.items() if before.get(path) != digest}
+        return tuple(sorted(observed | set(self._log)))
 
 
 def _ignored(relative: str) -> bool:
