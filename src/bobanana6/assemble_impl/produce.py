@@ -77,6 +77,7 @@ from ..services.trace_record import (
     TraceRecord,
     clip_text,
 )
+from ..services.rejections import RENDERED_CODES, render_for_code
 from ..services.traces import TraceStore
 from ..services.workspace import (
     MAX_WRITE_BYTES,
@@ -474,6 +475,10 @@ class CandidateFormatError(ValueError):
         #   就由它逐条声明（实例属性覆盖类属性 `format_error`；缺省仍然沿用类属性）。
         if reason:
             self.reason = reason
+        # ★ §形式主义-3：模型看到的那一句统一成「发生了什么 / 下一步 / 例子」三段。
+        #   **只改文案**：code 原样保留（外部按 code 分支），problem/got 也不动。
+        if code in RENDERED_CODES:
+            expected = render_for_code(code, problem=problem, fallback=expected)
         self._feedback: dict[str, Any] = {"code": code, "problem": problem, "got": got, "expected": expected}
 
     def feedback(self) -> Mapping[str, Any]:

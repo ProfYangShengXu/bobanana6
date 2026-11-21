@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Any
 
 from .proc_text import decode_process_output
+from .rejections import render_rejection
 from .textops import DEFAULT_LIMIT, line_window
 
 __all__ = [
@@ -486,15 +487,32 @@ class BoundWorkspace:
             and normalized in {_normalized(name) for name in self.frozen_paths}
         )
         if frozen:
-            # ★ frozen 规则优先级更高，报文与改前逐字相同。
-            raise error(f"block may not {verb} {normalized!r}: its write region is {sorted(allowed)!r}")
+            # ★ frozen 规则优先级更高（安全边界）。§形式主义-3：文案改成三段，
+            #   并说清"这是别人的交付物 / 任务来源"，别再教错规则。
+            first = sorted(allowed)[0] if allowed else "<your output>"
+            raise error(
+                render_rejection(
+                    "frozen_path",
+                    what=f"block may not {verb} {normalized!r}: it is someone else's deliverable or a declared source",
+                    next_step="改写到你的写区里的路径，不要改这个文件",
+                    example=f"files.write path='{first}' content='...'",
+                )
+            )
         if self.reject_redundant_prefix and normalized not in allowed:
             problem = self._redundant_prefix_problem(path)
             if problem:
                 raise error(f"block may not {verb} {normalized!r}: {problem}")
         if may_write(path, self.write_region, self.frozen_paths):
             return
-        raise error(f"block may not {verb} {normalized!r}: its write region is {sorted(allowed)!r}")
+        first = sorted(allowed)[0] if allowed else "<your output>"
+        raise error(
+            render_rejection(
+                "write_outside_region",
+                what=f"block may not {verb} {normalized!r}: it is outside its write region {sorted(allowed)!r}",
+                next_step="删掉或移走这个路径，或把它写进你的写区",
+                example=f"files.write path='{first}' content='...'",
+            )
+        )
 
     def _owner_name(self) -> str:
         """工作目录自己的目录名（**现算**，从不写死 `"workspace"`；别的部署名字不同）。"""
@@ -648,7 +666,14 @@ class BoundWorkspace:
         text = target.read_text(encoding="utf-8")
         occurrences = text.count(old_string)
         if occurrences == 0:
-            raise WorkspaceError(f"cannot patch {path!r}: old_string does not appear in the file")
+            raise WorkspaceError(
+                render_rejection(
+                    "patch_old_string",
+                    what=f"cannot patch {path!r}: old_string does not appear; nearby text: {_nearby(text, old_string)}",
+                    next_step="先用 files.read 读这一段的原文，再把 old_string 改成逐字存在的片段",
+                    example=f"files.patch path='{path}' edits=[{{oldText: '<逐字原文>', newText: '<新文>'}}]",
+                )
+            )
         if occurrences > 1 and not replace_all:
             raise WorkspaceError(
                 f"cannot patch {path!r}: old_string appears {occurrences} times; "
