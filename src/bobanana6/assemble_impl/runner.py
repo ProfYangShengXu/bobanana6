@@ -253,6 +253,8 @@ class _BlockOutcome:
     gate_detail: Mapping[str, Any]
     #: ★★ C8.2：这块在开工前就发现目标已经为真（文件在、断言过）⇒ 跳过并记 `skipped`。
     skipped: bool = False  # blame: whitelist — 只进报告，不参与判定
+    #: ★★ C5：有界反思实际用掉几轮（进 C6 的 `retries` 读数）。
+    retries: int = 0  # blame: whitelist — 只进报告，不参与判定
 
 
 def _readings_row(
@@ -381,6 +383,8 @@ class Runner:
     plan: SplitPlan | None = None  # blame: fail-closed — 缺省即"没有外部计划"⇒走现有推导
     #: ★★ C8：Check 先定 + target 幂等。默认关 ⇒ brief 不加验收证明、不跳过、不启动期拒。
     check_first: bool = False  # blame: fail-closed — 缺省关，保持既有行为逐字不变
+    #: ★★ C5：有界反思轮数。``0`` = 失败即终态（默认，逐字不变）；最多 2 轮。
+    reflect: int = 0  # blame: fail-closed — 缺省 0，保持既有行为逐字不变
 
     # -- the pipeline ------------------------------------------------------ #
 
@@ -768,6 +772,7 @@ class Runner:
                         block_readings[subtask.id] = _readings_row(
                             started_at=block_started_at,
                             wall_s=time.monotonic() - block_started,
+                            retries=outcome.retries if outcome is not None else 0,
                         )
         else:
             run_readings = self._run_parallel(
@@ -910,6 +915,110 @@ class Runner:
             reports=reports,
         )
 
+    # -- bounded reflection (C5) ------------------------------------------- #
+
+    def _run_block_with_reflection(
+        self,
+        subtask: Subtask,
+        *,
+        bundle: ConstraintBundle,
+        ontology: Ontology,
+        toolset: Any,
+        runtime: BlockRuntime,
+        dag_subtasks: tuple[Subtask, ...],
+    ) -> tuple[Candidate, Subtask, int, str]:
+        """Run one block, reflecting at most ``min(reflect, 2)`` times on failure.
+
+        A reflection re-runs the block with a preamble built from the rejection,
+        this block's diff, and the previous failure signature. The loop stops
+        immediately when the signature does not change -- retrying the same
+        failure in the same place is the thing this bound exists to prevent.
+        """
+        reflections = 0
+        last_signature = ""
+        while True:
+            try:
+                candidate = runtime.run(
+                    subtask,
+                    bundle,
+                    ontology,
+                    toolset,
+                    self.budget,
+                    dag_subtasks=dag_subtasks,
+                )
+                return candidate, subtask, reflections, last_signature
+            except BlockDeclined:
+                # ★ 拒答是第三种合法出口，不是失败：C5 不反思它。
+                raise
+            except BlockRuntimeError as retryable:
+                signature = self._failure_signature(retryable, runtime=runtime)
+                limit = max(0, min(self.reflect, 2))
+                if reflections >= limit or signature == last_signature:
+                    raise
+                last_signature = signature
+                reflections += 1
+                subtask = replace(
+                    subtask,
+                    write_instruction=self._reflection_instruction(
+                        retryable, signature, runtime=runtime
+                    ),
+                )
+
+    def _failure_signature(self, failure: BlockRuntimeError, *, runtime: BlockRuntime) -> str:
+        """The stable "same code + same place" signature used to stop retries."""
+        verdict = getattr(getattr(runtime, "last_judge", None), "last_verdict", None)
+        if verdict is not None and verdict.failed:
+            facts = "|".join(
+                f"{constraint}: {verdict.evidence.get(constraint, '')}"  # blame: whitelist — 只做签名文本
+                for constraint in verdict.failed
+            )
+            return f"{failure.exit_reason}|{facts}"
+        return f"{failure.exit_reason}|{'|'.join(failure.errors)}"
+
+    def _reflection_instruction(
+        self,
+        failure: BlockRuntimeError,
+        signature: str,
+        *,
+        runtime: BlockRuntime,
+    ) -> str:
+        """The three-line preamble plus the rejection and the block's diff."""
+        verdict = getattr(getattr(runtime, "last_judge", None), "last_verdict", None)
+        rejected = ""
+        if verdict is not None and verdict.failed:
+            rejected = "\n".join(
+                f"- {constraint}: {verdict.evidence.get(constraint, '')}"  # blame: whitelist — 只进反思前言
+                for constraint in verdict.failed
+            )
+        details = rejected or "\n".join(f"- {error}" for error in failure.errors) or str(failure)
+        diff = self._reflection_diff()
+        return (
+            "你的上一轮被拒了。在答案里先用三行写清楚：\n"
+            "① 失败在哪（引用具体的 file:line 或断言 id）\n"
+            "② 我打算改什么\n"
+            "③ 为什么这次会过\n"
+            f"【失败签名】{signature}\n"
+            f"【原始拒绝】{failure.exit_reason}: {details}\n"
+            "【本块 diff】\n"
+            f"{diff or '（没有可读的 diff）'}"
+        )
+
+    def _reflection_diff(self) -> str:
+        """This workspace's current diff, for the reflection preamble (never raises)."""
+        if self.workspace is None:
+            return ""
+        try:
+            completed = subprocess.run(
+                ["git", "-C", str(self.workspace), "diff", "--"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return ""
+        return completed.stdout.strip()[:8000]
+
     # -- one block -> one outcome -> serial merge --------------------------- #
 
     def _run_one(
@@ -979,15 +1088,14 @@ class Runner:
             plan, subtask, bundle, ontology, snapshots, pieces, piece_provenance, inherited, context,
             handoffs,
         )
+        reflections = 0
         try:
-            candidate = runtime.run(
+            candidate, subtask, reflections, _last_signature = self._run_block_with_reflection(
                 subtask,
-                bundle,
-                ontology,
-                toolset,
-                self.budget,
-                # ★★ 规格 ①：静态知识归位要按【全 DAG】算恒定键，
-                #   所以把整份计划交下去（不是「跑到哪算到哪」）。
+                bundle=bundle,
+                ontology=ontology,
+                toolset=toolset,
+                runtime=runtime,
                 dag_subtasks=tuple(plan.subtasks),
             )
         except BlockDeclined as declined:
@@ -1011,6 +1119,7 @@ class Runner:
             return _BlockOutcome(
                 subtask=subtask,
                 status="declined",
+                retries=reflections,
                 verdict=Verdict(ok=False, failed=("declined",), evidence=declined_evidence),
                 candidate=None,
                 decisions=(),
@@ -1056,6 +1165,7 @@ class Runner:
             return _BlockOutcome(
                 subtask=subtask,
                 status="failed",
+                retries=reflections,
                 verdict=Verdict(
                     ok=False,
                     failed=("runtime",),
@@ -1156,6 +1266,7 @@ class Runner:
         return _BlockOutcome(
             subtask=subtask,
             status="ok",
+            retries=reflections,
             verdict=verdict,
             candidate=candidate,
             # ★ judged against this block's slice, not the whole plan's bundle
@@ -1542,6 +1653,7 @@ class Runner:
                         readings[block.id] = _readings_row(
                             started_at=started_at,
                             wall_s=time.monotonic() - started,
+                            retries=outcome.retries,
                         )
                     if skipped is not None and outcome.skipped:
                         skipped[block.id] = True
