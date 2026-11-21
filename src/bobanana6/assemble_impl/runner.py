@@ -59,6 +59,7 @@ from ..core.model import (
     Budget,
     Candidate,
     Classification,
+    Constraint,
     ConstraintBundle,
     ConvergeDecision,
     Convergence,
@@ -250,6 +251,8 @@ class _BlockOutcome:
     event_log: EventLog
     gate_ok: bool
     gate_detail: Mapping[str, Any]
+    #: ★★ C8.2：这块在开工前就发现目标已经为真（文件在、断言过）⇒ 跳过并记 `skipped`。
+    skipped: bool = False  # blame: whitelist — 只进报告，不参与判定
 
 
 def _readings_row(
@@ -273,6 +276,34 @@ def _readings_row(
         "retries": retries,
         "review_verdict": review_verdict,
     }
+
+
+#: C8 only accepts a **contract-declared** proof. The shell's synthesized
+#: ``AUTO-<block>`` presence constraint is a safety net, not a declared Check.
+_AUTO_CHECK_PREFIX = "AUTO-"
+
+
+def _declared_checks(subtask: Subtask, bundle: ConstraintBundle) -> tuple[Constraint, ...]:
+    """The declared (non-synthesized) hard constraints that hold this block."""
+    return tuple(
+        constraint
+        for constraint in bundle.hard
+        if not constraint.id.startswith(_AUTO_CHECK_PREFIX)
+        and constraint_applies_to(constraint, subtask)
+    )
+
+
+def _render_check_instruction(checks: tuple[Constraint, ...]) -> str:
+    """``你的产物要过这条：<command> / <assert ids>`` -- the brief's proof line."""
+    if not checks:
+        return ""
+    commands = [
+        str(constraint.spec.get("command")).strip()
+        for constraint in checks
+        if constraint.kind == "execution" and str(constraint.spec.get("command") or "").strip()
+    ]
+    ids = ", ".join(constraint.id for constraint in checks)
+    return "你的产物要过这条：" + " / ".join((*commands, ids))
 
 
 @dataclass
@@ -348,6 +379,8 @@ class Runner:
     #: ★★ C1：外部声明的 plan（`--plan`）。``None`` ⇒ 由分解器推导（逐字不变）；
     #: 非空 ⇒ 加载期已过 `validate_plan` 五条，`_run` 里还会再拒一次（装配点不消失）。
     plan: SplitPlan | None = None  # blame: fail-closed — 缺省即"没有外部计划"⇒走现有推导
+    #: ★★ C8：Check 先定 + target 幂等。默认关 ⇒ brief 不加验收证明、不跳过、不启动期拒。
+    check_first: bool = False  # blame: fail-closed — 缺省关，保持既有行为逐字不变
 
     # -- the pipeline ------------------------------------------------------ #
 
@@ -582,6 +615,21 @@ class Runner:
         )
         if not split_report.ok:
             raise RunRefused("split", "the plan does not pass the legality checks", split_report.codes())
+        # ★★ C8.1：Check 先定 —— **开工前**每个 write 块必须有一条契约声明的证明。
+        #   拿不到就现在拒（不派块、不发请求），而不是跑完才说"没有判据"。
+        #   默认关 ⇒ 这段一次都不跑，既有行为逐字不变。
+        if self.check_first:
+            missing = [
+                block.id
+                for block in plan.subtasks
+                if block.mode == "write" and not _declared_checks(block, bundle)
+            ]
+            if missing:
+                raise RunRefused(
+                    "check",
+                    "write blocks have no contract-declared Check: " + ", ".join(sorted(missing)),
+                    ("check_missing",),
+                )
         consistency = check_consistency(
             plan,
             contract,
@@ -660,6 +708,8 @@ class Runner:
         #: ★★ C6：块级读数。只有 `self.readings` 才写进报告；默认空 ⇒ 报告逐字不变。
         block_readings: dict[str, dict[str, Any]] = {}
         run_readings: dict[str, Any] = {"peak_concurrency": 1, "write_lock_waits": 0}
+        #: ★★ C8.2：本跑被跳过的块（默认空 ⇒ 报告里不加 `skipped` 字段）。
+        skipped_blocks: dict[str, bool] = {}
         if self.parallel <= 1:
             # ★ 默认路径：**逐字**沿用重构前的串行行为（不传新参数时一个字节都不变）。
             for subtask in plan.subtasks:
@@ -712,6 +762,8 @@ class Runner:
                     self._trace_block_end(
                         subtask, block_started, block_start_seq, outcome
                     )
+                    if outcome is not None and outcome.skipped:
+                        skipped_blocks[subtask.id] = True
                     if self.readings:
                         block_readings[subtask.id] = _readings_row(
                             started_at=block_started_at,
@@ -735,6 +787,7 @@ class Runner:
                 verify_reports=verify_reports,
                 verify_verdicts=verify_verdicts,
                 readings=block_readings if self.readings else None,
+                skipped=skipped_blocks,
             ) or run_readings
 
         # ★ `#63`: 装配关只拿 pieces —— 两个块的候选从来不会被放在一起，于是
@@ -828,6 +881,7 @@ class Runner:
                     if self.readings
                     else None
                 ),
+                skipped_blocks=tuple(skipped_blocks),
             )
             reports.write(self.report_dir)
 
@@ -887,6 +941,24 @@ class Runner:
         obligation = self._coverage_instruction(subtask)
         if obligation:
             subtask = replace(subtask, coverage_instruction=obligation)
+        # ★★ C8：Check 先定。把契约声明的验收证明织进 system 块后缀；写块若目标
+        #   已经为真（文件在 + 断言过）就跳过 —— 文件在但断言不过则**不跳**。
+        #   默认关 ⇒ 这一段一次都不跑，`subtask` 逐字不变。
+        if self.check_first:
+            checks = _declared_checks(subtask, bundle)
+            instruction = _render_check_instruction(checks)
+            if instruction:
+                base = subtask.write_instruction.strip()
+                subtask = replace(
+                    subtask,
+                    write_instruction=(base + "\n\n" + instruction) if base else instruction,
+                )
+            if subtask.mode == "write":
+                ready = self._target_ready(
+                    subtask, checks, context, runtime=runtime, event_log=event_log
+                )
+                if ready is not None:
+                    return ready
         #: ★★ 输入缺失**不再短路**（旧前置门：一件没到就 0 次调用、记 inputs_unavailable）。
         #:   实测代价（13f，8 块）：T-01 的答案信封不合法 ⇒ T-02..T-08 **全部**停工，
         #:   八个块实际只跑过 1 个。第一道工序填错工单，后面七道陪葬。
@@ -1320,6 +1392,7 @@ class Runner:
         verify_reports: dict[str, str] | None = None,  # blame: whitelist — 只为把报告路径带回 run()
         verify_verdicts: dict[str, Verdict] | None = None,  # blame: whitelist — 同上，只做记账
         readings: dict[str, dict[str, Any]] | None = None,  # blame: whitelist — C6 块级读数，不参与判定
+        skipped: dict[str, bool] | None = None,  # blame: whitelist — C8 跳过的块，不参与判定
     ) -> dict[str, Any]:
         """Run blocks concurrently, but keep every shared write on the main thread.
 
@@ -1470,6 +1543,8 @@ class Runner:
                             started_at=started_at,
                             wall_s=time.monotonic() - started,
                         )
+                    if skipped is not None and outcome.skipped:
+                        skipped[block.id] = True
                     # ★ 立刻 merge：下游块要读 pieces / handoffs / commits。
                     self._merge(
                         outcome,
@@ -2245,6 +2320,69 @@ class Runner:
             return artifact_from_disk(subtask.output, path)
         except (OSError, ValueError):
             return None
+
+    def _target_ready(
+        self,
+        subtask: Subtask,
+        checks: tuple[Constraint, ...],
+        context: CheckContext,
+        *,
+        runtime: BlockRuntime,
+        event_log: EventLog,
+    ) -> _BlockOutcome | None:
+        """C8.2: skip a write block whose target already exists **and passes**.
+
+        A file on disk is not enough: the declared checks must all pass, otherwise
+        the block still runs (the counterexample is "file exists but assertion
+        fails ⇒ may not skip").
+        """
+        if self.workspace is None or not checks:
+            return None
+        path = Path(self.workspace) / subtask.output
+        if not path.is_file():
+            return None
+        try:
+            artifact = artifact_from_disk(subtask.output, path)
+        except (OSError, ValueError):
+            return None
+        candidate = Candidate(
+            subtask_id=subtask.id,
+            source_id=self.document.contract.task_id,
+            files={subtask.output: path},
+            artifacts=(artifact,),
+            summary="skipped: the target already exists and passes its checks",
+        )
+        outcomes = tuple(check_kind(constraint, candidate, context) for constraint in checks)
+        if not all(outcome.ok for outcome in outcomes):
+            return None
+        evidence = {
+            constraint.id: ("; ".join(outcome.facts) if outcome.facts else "ok")
+            for constraint, outcome in zip(checks, outcomes)
+        }
+        return _BlockOutcome(
+            subtask=subtask,
+            status="ok",
+            verdict=Verdict(ok=True, evidence=evidence),
+            candidate=candidate,
+            decisions=(),
+            piece=artifact,
+            provenance=None,
+            handoff_base={
+                "from": subtask.id,
+                "files": [subtask.output],
+                "note": "skipped: the target already exists and passes its checks",
+                "producer_verdict": "ok",
+                **self._cleanliness(runtime),
+            },
+            trace_paths=(subtask.output,),
+            commit_verdict="skipped",
+            commit_summary="skipped: the target already exists and passes its checks",
+            runtime=runtime,
+            event_log=event_log,
+            gate_ok=True,
+            gate_detail={"exit": "skipped", "skipped": True},
+            skipped=True,
+        )
 
     def _disk_handoff(self, subtask: Subtask, verdict: str, runtime: BlockRuntime) -> dict[str, Any]:
         """On-disk handoff without ``producer_commit`` (``_merge`` adds it after committing)."""

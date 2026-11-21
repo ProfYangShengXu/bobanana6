@@ -312,7 +312,9 @@ def render_summary(
     capability_matching: Mapping[str, Any] | None = None,
     exit_reason: str = "",
     readings: Mapping[str, Any] | None = None,  # blame: whitelist — C6 读数开关，只加字段不改判定
+    skipped_blocks: Iterable[str] = (),  # blame: whitelist — C8 被跳过的块 id，只加字段不改判定
 ) -> str:
+    skipped_set = frozenset(skipped_blocks)
     reading_blocks: Mapping[str, Mapping[str, Any]] = {}
     if readings is not None:
         reading_blocks = readings.get("blocks") or {}
@@ -364,6 +366,8 @@ def render_summary(
                 "soft_scores": dict(verdicts[block_id].soft_scores) if block_id in verdicts else {},
                 "artifacts": list(candidates[block_id].artifact_names) if block_id in candidates else [],
                 "source_id": candidates[block_id].source_id if block_id in candidates else "",
+                # ★ C8.2：只在真跳过时加 `skipped`（默认跑不加这个键）。
+                **({"skipped": True} if block_id in skipped_set else {}),
                 # ★ C6：只加字段（默认关 ⇒ 这一行不存在，报告与今天逐字相同）。
                 **(
                     _reading_fields(reading_blocks.get(block_id))
@@ -415,6 +419,7 @@ def build_reports(
     capability_matching: Mapping[str, Any] | None = None,
     exit_reason: str = "",
     readings: Mapping[str, Any] | None = None,  # blame: whitelist — C6 读数开关，只加字段不改判定
+    skipped_blocks: Iterable[str] = (),  # blame: whitelist — C8 被跳过的块 id，只加字段不改判定
 ) -> ReportBundle:
     return ReportBundle(
         sources_md=render_sources(snapshots.values(), provenances, failures=fetch_failures),
@@ -435,5 +440,6 @@ def build_reports(
             capability_matching=capability_matching,
             exit_reason=exit_reason,
             readings=readings,
+            skipped_blocks=skipped_blocks,
         ),
     )
