@@ -135,13 +135,18 @@ def chunk_candidates(candidates: list[dict[str, Any]], *, chars: int, files: int
     by_chars = max(1, -(-sum(costs) // max(1, chars)))
     by_files = max(1, -(-count // max(1, files)))
     chunks_wanted = max(by_chars, by_files)
-    if count >= 3:
+    if files >= 3 and count >= 3:
+        # only the "no chunk below 3 files" rule applies when the caller asked for >=3
         chunks_wanted = min(chunks_wanted, max(1, count // 3))
     chunks_wanted = min(chunks_wanted, count)
     groups: list[list[dict[str, Any]]] = [[] for _ in range(chunks_wanted)]
     for index, candidate in enumerate(candidates):
         groups[index % chunks_wanted].append(candidate)
-    return [group for group in groups if group]
+    groups = [group for group in groups if group]
+    if len(groups) > 1 and len(groups[-1]) == 1:
+        # never leave a 1-file chunk when the caller asked for 2+
+        groups[-2].extend(groups.pop())
+    return groups
 
 
 def render_materials(chunk: list[dict[str, Any]], number: int, total: int) -> str:
@@ -183,8 +188,8 @@ def render_contract(*, number: int, count: int, materials: Path, only: str, tags
     return template
 
 
-def run_bb6(run_dir: Path, task_file: Path, *, timeout: int = 600) -> tuple[int, str, float]:
-    """Run one chunk with a hard 600s wall; on expiry kill the whole process group."""
+def run_bb6(run_dir: Path, task_file: Path, *, timeout: int = 1200) -> tuple[int, str, float]:
+    """Run one chunk with a hard 1200s wall; on expiry kill the whole process group."""
     run_dir.mkdir(parents=True, exist_ok=True)
     workspace = run_dir / "workspace"
     workspace.mkdir(exist_ok=True)
@@ -235,6 +240,36 @@ def run_bb6(run_dir: Path, task_file: Path, *, timeout: int = 600) -> tuple[int,
     except OSError as exc:
         return -2, f"bb6 log missing after run: {type(exc).__name__}: {exc}", time.monotonic() - started
     return rc, text, time.monotonic() - started
+
+
+def gateway_completions(start_epoch: float, end_epoch: float) -> int:
+    """How many `once model=...` completions gw.log recorded in [start, end].
+
+    The wall clock alone cannot tell "slow" from "hang": the gateway logs one
+    completion line per finished request. A killed chunk whose window contains
+    completions was making progress (slow); an empty window is a real hang.
+    """
+    log = Path("/root/gw/gw.log")
+    if not log.is_file():
+        return -1
+    today = time.strftime("%Y-%m-%d")
+    count = 0
+    low, high = start_epoch - 90.0, end_epoch + 30.0
+    try:
+        lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return -1
+    for line in lines:
+        match = re.match(r"\[(\d{2}:\d{2}:\d{2})\] once model=", line)
+        if not match:
+            continue
+        try:
+            stamp = time.mktime(time.strptime(f"{today} {match.group(1)}", "%Y-%m-%d %H:%M:%S"))
+        except ValueError:
+            continue
+        if low <= stamp <= high:
+            count += 1
+    return count
 
 
 def trace_totals(workspace: Path) -> dict[str, int]:
@@ -291,7 +326,9 @@ def author_chunk(
     reading: dict[str, Any] = {"chunk": chunk_index, "files": len(candidates), "rounds": 0, "hangs": 0}
     for attempt in range(1, 4):
         reading["rounds"] = attempt
+        started = time.time()
         rc, _log, wall = run_bb6(chunk_dir / f"try-{attempt}", task_file)
+        finished = time.time()
         workspace_entries = chunk_dir / f"try-{attempt}" / "workspace" / "entries.json"
         reading.update(
             {
@@ -302,11 +339,17 @@ def author_chunk(
             }
         )
         if rc == 124:
+            completions = gateway_completions(started, finished)
+            reading["gateway_completions"] = completions
+            if completions > 0:
+                reading["slow"] = True
+                reading["error"] = f"chunk was slow (killed at 1200s; gw.log has {completions} completions)"
+                continue
             reading["hangs"] += 1
-            reading["error"] = "bb6 hit the 600s wall"
+            reading["error"] = f"true hang (no gw.log completion in window; {completions=})"
             if reading["hangs"] >= 2:
                 raise SystemExit(
-                    f"STOP: chunk {chunk_index} hung twice (600s each); "
+                    f"STOP: chunk {chunk_index} had two consecutive true hangs (no gw.log completion); "
                     f"last bb6_tail={(reading.get('bb6_tail') or '')[-1200:]}"
                 )
             continue
@@ -338,6 +381,42 @@ def compose_entry(path: str, tags: str, fields: dict[str, Any]) -> str:
     )
 
 
+def load_completed_entries(batch_dir: Path, candidates: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Reuse entries from earlier chunk runs that already passed the local gate.
+
+    chunk-01/02's six entries are good work; a slow chunk-03 must not throw them
+    away. Anything that fails the gate is dropped and re-authored.
+    """
+    found: dict[str, dict[str, Any]] = {}
+    sources = [batch_dir / "reuse.json", *sorted(batch_dir.glob("chunk-*/try-*/workspace/entries.json"))]
+    for path in sources:
+        if not path.is_file():
+            continue
+        try:
+            document = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        for entry in document.get("entries", []):
+            if isinstance(entry, dict) and entry.get("path") and entry.get("entry"):
+                found[str(entry["path"])] = entry
+    expected = {str(candidate["path"]) for candidate in candidates}
+    found = {path: entry for path, entry in found.items() if path in expected}
+    if not found:
+        return {}
+    probe = batch_dir / "reuse.json"
+    probe.write_text(json.dumps({"entries": list(found.values())}, ensure_ascii=False), encoding="utf-8")
+    tags = batch_dir / "reuse-tags.json"
+    tags.write_text("{}", encoding="utf-8")
+    ok, _detail = run_check(
+        batch_dir,
+        batch=BATCH_FILE,
+        entries=probe,
+        only=",".join(sorted(found)),
+        tags=tags,
+    )
+    return found if ok else {}
+
+
 def process_batch(number: int, *, chars: int, files: int, dry_run: bool) -> dict[str, Any]:
     batch = json.loads(BATCH_FILE.read_text(encoding="utf-8"))
     summary = batch.get("authoring_batch") or {}
@@ -358,8 +437,13 @@ def process_batch(number: int, *, chars: int, files: int, dry_run: bool) -> dict
     if not candidates:
         return reading
 
-    chunks = chunk_candidates(candidates, chars=chars, files=files)
-    collected: dict[str, dict[str, Any]] = {}
+    batch_dir = RUNS / f"batch-{number:02d}"
+    batch_dir.mkdir(parents=True, exist_ok=True)
+    existing = load_completed_entries(batch_dir, candidates)
+    pending = [candidate for candidate in candidates if str(candidate["path"]) not in existing]
+    chunks = chunk_candidates(pending, chars=chars, files=files)
+    collected: dict[str, dict[str, Any]] = {str(path): entry for path, entry in existing.items()}
+    reading["reused"] = len(existing)
     chunk_readings = []
     zero_streak = 0
     for index, chunk in enumerate(chunks, start=1):
@@ -486,7 +570,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dry-run", action="store_true", help="author + local check, do not submit")
     parser.add_argument("--max-batches", type=int, default=25)
     parser.add_argument("--chunk-chars", type=int, default=14000)
-    parser.add_argument("--files-per-chunk", type=int, default=6)
+    parser.add_argument("--files-per-chunk", type=int, default=2)
     parser.add_argument("--refresh", action="store_true", help="call aoci_maintain before the first batch")
     parser.add_argument("--limit-files", type=int, default=0, help="debug: only author the first N candidates")
     args = parser.parse_args(argv)
