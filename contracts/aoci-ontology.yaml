@@ -10,6 +10,8 @@ concepts:
   R:       {label: 关系, kind: entity}
   A:       {label: 锚点, kind: entity}
   S:       {label: 防错事实, kind: entity}
+  object_ref:     {label: 对象身份, kind: entity}
+  source_sha256:  {label: 源码摘要, kind: entity}
 
 units: {}
 

@@ -115,21 +115,33 @@ def _read_head(path: Path, cap: int) -> str:
 
 
 def chunk_candidates(candidates: list[dict[str, Any]], *, chars: int, files: int) -> list[list[dict[str, Any]]]:
-    chunks: list[list[dict[str, Any]]] = []
-    current: list[dict[str, Any]] = []
-    size = 0
+    """Split a machine batch into balanced chunks.
+
+    The failure this replaces: a cost-driven first-fit produced one-file chunks
+    (188 files -> 188 bb6 runs). The rule now is:
+      * chunk count = max(ceil(total_cost/chars), ceil(N/files_per_chunk));
+      * but never more chunks than floor(N/3) when N>=3, so a chunk does not fall
+        under 3 files just because one source is large;
+      * sizes are balanced (round-robin), not first-fit.
+    """
+    count = len(candidates)
+    if count == 0:
+        return []
+    costs = []
     for candidate in candidates:
         path = REPO / str(candidate["path"])
-        file_size = path.stat().st_size if path.is_file() else 0
-        cost = min(file_size, 2600) + 400
-        if current and (size + cost > chars or len(current) >= files):
-            chunks.append(current)
-            current, size = [], 0
-        current.append(candidate)
-        size += cost
-    if current:
-        chunks.append(current)
-    return chunks
+        size = path.stat().st_size if path.is_file() else 0
+        costs.append(min(size, 2600) + 400)
+    by_chars = max(1, -(-sum(costs) // max(1, chars)))
+    by_files = max(1, -(-count // max(1, files)))
+    chunks_wanted = max(by_chars, by_files)
+    if count >= 3:
+        chunks_wanted = min(chunks_wanted, max(1, count // 3))
+    chunks_wanted = min(chunks_wanted, count)
+    groups: list[list[dict[str, Any]]] = [[] for _ in range(chunks_wanted)]
+    for index, candidate in enumerate(candidates):
+        groups[index % chunks_wanted].append(candidate)
+    return [group for group in groups if group]
 
 
 def render_materials(chunk: list[dict[str, Any]], number: int, total: int) -> str:
@@ -146,8 +158,9 @@ def render_materials(chunk: list[dict[str, Any]], number: int, total: int) -> st
     for candidate in chunk:
         path = str(candidate["path"])
         lines.append(f"=== path: {path}")
-        lines.append(f"=== expected_e: {candidate.get('expected_e')}")
-        lines.append(f"=== sha256: {candidate.get('source_sha256')}")
+        lines.append(f"=== object_ref: {candidate.get('object_ref') or ('code:' + path)}")
+        lines.append(f"=== source_sha256: {candidate.get('source_sha256')}")
+        lines.append(f"=== tags: {tag_hints(path, str(candidate.get('expected_e') or ''))}")
         lines.append(_read_head(REPO / path, 2600).rstrip())
         lines.append("")
     return "\n".join(lines)
@@ -202,7 +215,13 @@ def run_bb6(run_dir: Path, task_file: Path, *, timeout: int = 2400) -> tuple[int
         rc = completed.returncode
     except subprocess.TimeoutExpired:
         rc = 124
-    return rc, log.read_text(encoding="utf-8", errors="replace"), time.monotonic() - started
+    except (OSError, ValueError) as exc:
+        return -1, f"bb6 could not start: {type(exc).__name__}: {exc}", time.monotonic() - started
+    try:
+        text = log.read_text(encoding="utf-8", errors="replace")
+    except OSError as exc:
+        return -2, f"bb6 log missing after run: {type(exc).__name__}: {exc}", time.monotonic() - started
+    return rc, text, time.monotonic() - started
 
 
 def trace_totals(workspace: Path) -> dict[str, int]:
@@ -246,16 +265,29 @@ def author_chunk(
     only = ",".join(str(candidate["path"]) for candidate in candidates)
     task_file = chunk_dir / "task.yaml"
     task_file.write_text(
-        render_contract(number=number, count=len(candidates), materials=materials, only=only, tags=tags_path),
+        render_contract(
+            number=number,
+            count=len(candidates),
+            materials=Path(os.path.relpath(materials, REPO)),
+            only=only,
+            tags=tags_path,
+        ),
         encoding="utf-8",
     )
 
     reading: dict[str, Any] = {"chunk": chunk_index, "files": len(candidates), "rounds": 0}
-    for attempt in range(1, 3):
+    for attempt in range(1, 4):
         reading["rounds"] = attempt
         rc, _log, wall = run_bb6(chunk_dir / f"try-{attempt}", task_file)
         workspace_entries = chunk_dir / f"try-{attempt}" / "workspace" / "entries.json"
-        reading.update({"rc": rc, "wall_s": round(wall, 1), **trace_totals(chunk_dir / f"try-{attempt}" / "workspace")})
+        reading.update(
+            {
+                "rc": rc,
+                "wall_s": round(wall, 1),
+                "bb6_tail": (_log or "")[-3000:],
+                **trace_totals(chunk_dir / f"try-{attempt}" / "workspace"),
+            }
+        )
         if rc != 0 or not workspace_entries.is_file():
             reading["error"] = f"bb6 rc={rc}" if rc else "entries.json missing"
             continue
@@ -307,6 +339,7 @@ def process_batch(number: int, *, chars: int, files: int, dry_run: bool) -> dict
     chunks = chunk_candidates(candidates, chars=chars, files=files)
     collected: dict[str, dict[str, Any]] = {}
     chunk_readings = []
+    zero_streak = 0
     for index, chunk in enumerate(chunks, start=1):
         entries, chunk_reading = author_chunk(
             chunk, number=number, chunk_index=index, chunk_total=len(chunks), chars=chars, files=files
@@ -317,6 +350,19 @@ def process_batch(number: int, *, chars: int, files: int, dry_run: bool) -> dict
         reading["wall_s"] += float(chunk_reading.get("wall_s") or 0.0)
         for entry in entries:
             collected[str(entry["path"])] = entry
+        if not entries:
+            zero_streak += 1
+            if zero_streak >= 3:
+                reading["stop_reason"] = "three consecutive chunks produced 0 entries"
+                reading["last_rejection"] = (chunk_reading.get("error") or "")[:4000]
+                reading["last_bb6_rc"] = chunk_reading.get("rc")
+                raise SystemExit(
+                    "STOP: three consecutive chunks produced 0 entries; "
+                    f"last rc={chunk_reading.get('rc')} check={chunk_reading.get('local_check')!r} "
+                    f"bb6_tail={(chunk_reading.get('bb6_tail') or '')[-1500:]}"
+                )
+        else:
+            zero_streak = 0
         if len(entries) < len(chunk):
             reading.setdefault("failed_chunks", []).append(
                 {"chunk": index, "expected": len(chunk), "got": len(entries), "error": chunk_reading.get("error")}
