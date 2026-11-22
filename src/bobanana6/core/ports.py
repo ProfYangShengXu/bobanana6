@@ -767,6 +767,10 @@ class ToolSet:
             return False
         if name.startswith("traces.") and self.traces is None:
             return False
+        # ★ D3：没有声明输入 ⇒ 取上游的工具不注册。判据是 `allowed_inputs`，
+        #   不是“工具槽存在”—— 槽永远存在，那样写等于没门。
+        if name in ("task.upstream", "task.upstream_all") and not self.allowed_inputs:
+            return False
         # -- 按需层：满足条件才暴露（三条都从状态现算，拿不到就不给） -------- #
         if name.startswith("semantics.") and not self.semantics_declared:
             return False
