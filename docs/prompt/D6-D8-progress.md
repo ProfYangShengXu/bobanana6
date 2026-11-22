@@ -31,3 +31,16 @@
 - full: 1848 passed
 - notes: check(level=local|provenance|dryrun), describe(what=subtask|contract|inputs),
   semantics(term / field:<x> / check:<usage>); old names still dispatch.
+
+## D8c — BLOCKED (menu switch reverted, not committed)
+- tried: menu = 8 names, old names alias-only (servable_specs keeps them)
+- readings: menu 8, desc 738 chars (<=2000)
+- REVERSE FAILURE COUNT: 54 existing tests red (> 20 stop line)
+- categories: test_acceptance 9, test_volume_prompt 7, test_tool_face 7,
+  test_services 4, test_tool_contract_scope 3, test_readings 3,
+  test_d2_empty_write_scope 3, then 2/1 each in runner/review/plan_input/
+  command_guard/write_target/traces/reflection/patch_edits/model/files_read/
+  d7/d3/cli/check_first
+- action: reverted the menu filter; tree green again at 1848 passed
+- next: decide whether to migrate the 54 tests (mechanical, mostly old-name
+  menu/message assertions) or gate the short menu behind an env flag
