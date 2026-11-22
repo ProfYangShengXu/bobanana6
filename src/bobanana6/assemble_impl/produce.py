@@ -167,43 +167,16 @@ EXPECTED_SHAPE = render_shape(ANSWER_CONTRACT)
 #: （不提任何产物名/题号），所以它对每个块都成立，也才配发在系统提示里。
 BLOCK_COMPLETION_GUIDANCE = (
     "\n\n# 把这件活干完\n"
-    "交付物是【一份有真实数据的答案】，不是一份形状正确的空壳。"
-    "空表、占位符、示例值、凭印象写的数字，都不是答案。\n"
-    "★ 第一步永远是【先把数据取到手】："
-    "你被授权读的来源就在 brief 的 `authorized_sources` 里，用 `sources.*` 去读它们。"
-    "没有数据就先取数，不要先写答案。\n"
-    "★ 大表不要手写：算得出来的东西让程序去算 —— 但**先把程序写成一个脚本文件**"
-    "（`files.write`），再用 `shell.run` 跑它；不要在 shell 命令里内联一大段代码"
-    "（`python3 << 'EOF' … EOF`、`python3 -c \"…一大段…\"`）。\n"
-    "★ 取不到就说取不到 —— 但**先说，再换办法**：\n"
-    "「这条来源读不出来」是合格的报告，不是终点。\n"
-    "换一个来源、换一个工具、换一个说法，把能拿到的先拿到。\n"
-    "★ 只有所有办法都试过、真的拿不到，才交一份说明「哪条拿不到、为什么」的答案。\n"
-    "绝不拿编造的内容替代你产不出来的结果 —— 报告阻塞永远好过编一个结果。"
+    "交付物是【一份有真实数据的答案】，不是形状正确的空壳；空表、占位符、编造都不算数。\n"
+    "★ 先取数：你被授权读的来源就在 brief 的 `authorized_sources` 里，用 `sources.*` 去读。\n"
+    "★ 大表不要手写：要算的先写成脚本文件（`files.write`）再 `shell.run`，不要把大段代码内联进命令。\n"
+    "★ 取不到先换来源/工具/说法再报；都试过才交「哪条拿不到、为什么」，绝不编造替代。\n"
 )
 
-
-#: ★ 抄自 Hermes `agent/prompt_builder.py::TOOL_USE_ENFORCEMENT_GUIDANCE` ——
-#: **按规则重写，不是逐字复制**。
-#:
-#: ★★ 那块在 Hermes 里是**按模型名门控**的，触发名单原文是
-#: ``("gpt", "codex", "gemini", "gemma", "grok", "glm", "qwen", "deepseek")``
-#: —— **deepseek 明在名单里**。本仓 A 臂用的正是 ``deepseek-v4-flash``，
-#: 症状与它治的病一模一样：
-#:   第 1 轮模型回「I'll start by understanding my task and examining the
-#:   available sources.」—— **说了要去看，没在同一轮动手**。
-#: ⇒ Hermes 的作者早就知道这个模型族需要显式引导才会用工具；本仓没抄这块。
-#:
-#: 与 `BLOCK_COMPLETION_GUIDANCE` 的分工：那块说**做什么**（取数、别手写、
-#: 别编），这块说**怎么开始**（说了就立刻做，不许用"我接下来会…"结束一轮）。
 TOOL_USE_ENFORCEMENT_GUIDANCE = (
     "\n\n# 说了就立刻做\n"
-    "要动手就【在这一轮里直接发出工具调用】—— 不要先把打算说一遍、等下一轮再动。"
-    "「我先看一下…」「让我检查…」这种句子后面，必须紧跟对应的工具调用。\n"
-    "★ 不要用「我接下来会…」结束一轮：要么这一轮里有推进的调用，"
-    "要么这一轮里交出最终答案。只有打算、没有动作的一轮是不合格的。\n"
-    "★ 活儿没干完就别停：不要用一段「后续计划」收尾。"
-    "手上有能干成这件事的工具，就用它们，而不是告诉别人你打算怎么用。"
+    "★ 要动手就在这一轮直接发工具调用；不要用「我接下来会…」收尾。\n"
+    "★ 每一轮要么有推进的调用，要么交出最终答案；活儿没干完就别停。\n"
 )
 
 
@@ -393,9 +366,15 @@ def block_completion_guidance(families: set[str]) -> str:
     """按菜单渲染：没有 `sources.*` 不点名来源；没有 `files`+`shell` 不提"写脚本"。"""
     text = BLOCK_COMPLETION_GUIDANCE
     if "sources" not in families:
-        text = text.replace(_SOURCES_CLAUSE, _SOURCES_CLAUSE_NEUTRAL)
+        text = text.replace(
+            "★ 先取数：你被授权读的来源就在 brief 的 `authorized_sources` 里，用 `sources.*` 去读。\n",
+            "★ 先取数：你被授权读的输入在 brief 里；没有数据就先取数。\n",
+        )
     if not {"files", "shell"} <= families:
-        text = text.replace(_BIG_TABLE_BULLET, "")
+        text = text.replace(
+            "★ 大表不要手写：要算的先写成脚本文件（`files.write`）再 `shell.run`，不要把大段代码内联进命令。\n",
+            "",
+        )
     return text
 
 
@@ -2190,25 +2169,11 @@ class LoopIOImpl(LoopIO):
                     )
                     + "\n</task>\n\n<constraints>\n</constraints>\n\n<data>\n</data>"
                     + "\n\n<delivery>"
-                    + "\n\nComplete this task using the tools available to you. "
-                    "When finished, provide a clear, concise summary of:\n"
-                    "- What you did\n"
-                    "- What you found or accomplished\n"
-                    "- Any files you created or modified\n"
-                    "- Any issues encountered\n\n"
-                    "★ 这份汇报写在答案 JSON 的 `summary` 字段里（判定器不读它）；"
-                    "**产物本身照下面的形状交**。\n"
-                    "★★ 它不是日记，是**写给接手这个产物的人看的交接说明** —— 后面还有块要接着干，"
-                    "它只拿得到你的产物和这段话。按四格写：\n"
-                    "  ① 我做了什么决定（例：RESTATEMENT 的申报 → `replace_restatement`）\n"
-                    "  ② 我按什么规则做的（接手的人必须沿用同一套口径，别让他重推一遍）\n"
-                    "  ③ 你接手时要注意什么\n"
-                    "  ④ 我哪里不确定\n"
-                    "★ brief 里若有 `upstream`，那是上游留下的：`files` 是它写过哪些文件（客观，"
-                    "可以直接去读、复用它的脚本）、`handoff_note` 是**上游自己的说法、未经判定**"
-                    "（以你自己核过的产物为准）。\n"
-                    "★★ 交上来的东西就是你的答卷：**空表、占位符、「我打算去读来源」这类东西不算数，"
-                    "会被判回来**。\n"
+                    + (
+                        "\n\n汇报写在答案 JSON 的 `summary` 字段里（判定器不读它），产物本身照下面的形状交。\n"
+                        "它写给接手的人：① 你做了什么决定 ② 按什么口径 ③ 接手要注意什么 ④ 哪里不确定。\n"
+                        "空表、占位符、「我打算去读来源」不算答卷，会被判回来。\n"
+                    )
                     + render_prompt_contract(ANSWER_CONTRACT, files_family="files" in families)
                     + "\n</delivery>\n\n<engine>"
                     + block_completion_guidance(families)
