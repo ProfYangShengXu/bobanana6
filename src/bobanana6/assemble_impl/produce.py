@@ -2171,7 +2171,7 @@ class LoopIOImpl(LoopIO):
                 #   并把块后缀紧贴在恒定前缀之后，让它仍然是模型读到的第一件**本块**的事。
                 "content": (
                     self._system_prefix(constant_entries)
-                    + "\n\nYOUR TASK:\n"
+                    + "\n\n<task>\nYOUR TASK:\n"
                     + (self.subtask.goal or self.subtask.output)
                     # ★★ 读块的产出指令（若壳给了）。放在 **system 的块后缀**，不放 brief：
                     #   压缩先丢最老的 user 行，而 brief 正是那条；指令是 load-bearing 的，
@@ -2188,6 +2188,8 @@ class LoopIOImpl(LoopIO):
                         if self.subtask.write_instruction and "files" in families
                         else ""
                     )
+                    + "\n</task>\n\n<constraints>\n</constraints>\n\n<data>\n</data>"
+                    + "\n\n<delivery>"
                     + "\n\nComplete this task using the tools available to you. "
                     "When finished, provide a clear, concise summary of:\n"
                     "- What you did\n"
@@ -2208,11 +2210,13 @@ class LoopIOImpl(LoopIO):
                     "★★ 交上来的东西就是你的答卷：**空表、占位符、「我打算去读来源」这类东西不算数，"
                     "会被判回来**。\n"
                     + render_prompt_contract(ANSWER_CONTRACT, files_family="files" in families)
+                    + "\n</delivery>\n\n<engine>"
                     + block_completion_guidance(families)
                     + TOOL_USE_ENFORCEMENT_GUIDANCE
                     + execution_discipline(
                         families, {spec.name for spec in self.toolset.servable_specs()}
                     )
+                    + "\n</engine>"
                 ),
             },
             {"role": "user", "content": json.dumps(brief, ensure_ascii=False)},
