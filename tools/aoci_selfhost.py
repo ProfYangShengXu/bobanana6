@@ -183,7 +183,8 @@ def render_contract(*, number: int, count: int, materials: Path, only: str, tags
     return template
 
 
-def run_bb6(run_dir: Path, task_file: Path, *, timeout: int = 2400) -> tuple[int, str, float]:
+def run_bb6(run_dir: Path, task_file: Path, *, timeout: int = 600) -> tuple[int, str, float]:
+    """Run one chunk with a hard 600s wall; on expiry kill the whole process group."""
     run_dir.mkdir(parents=True, exist_ok=True)
     workspace = run_dir / "workspace"
     workspace.mkdir(exist_ok=True)
@@ -208,13 +209,25 @@ def run_bb6(run_dir: Path, task_file: Path, *, timeout: int = 2400) -> tuple[int
     started = time.monotonic()
     try:
         with log.open("w", encoding="utf-8") as stream:
-            completed = subprocess.run(
-                command, cwd=str(REPO), env=env, stdout=stream, stderr=subprocess.STDOUT,
-                timeout=timeout, check=False,
+            proc = subprocess.Popen(
+                command,
+                cwd=str(REPO),
+                env=env,
+                stdout=stream,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
             )
-        rc = completed.returncode
-    except subprocess.TimeoutExpired:
-        rc = 124
+            try:
+                proc.wait(timeout=timeout)
+                rc = proc.returncode
+            except subprocess.TimeoutExpired:
+                # hard wall: kill the whole group so no orphan request holds the gateway
+                try:
+                    os.killpg(os.getpgid(proc.pid), 9)
+                except (ProcessLookupError, PermissionError):
+                    proc.kill()
+                proc.wait(timeout=30)
+                rc = 124
     except (OSError, ValueError) as exc:
         return -1, f"bb6 could not start: {type(exc).__name__}: {exc}", time.monotonic() - started
     try:
@@ -275,7 +288,7 @@ def author_chunk(
         encoding="utf-8",
     )
 
-    reading: dict[str, Any] = {"chunk": chunk_index, "files": len(candidates), "rounds": 0}
+    reading: dict[str, Any] = {"chunk": chunk_index, "files": len(candidates), "rounds": 0, "hangs": 0}
     for attempt in range(1, 4):
         reading["rounds"] = attempt
         rc, _log, wall = run_bb6(chunk_dir / f"try-{attempt}", task_file)
@@ -288,6 +301,15 @@ def author_chunk(
                 **trace_totals(chunk_dir / f"try-{attempt}" / "workspace"),
             }
         )
+        if rc == 124:
+            reading["hangs"] += 1
+            reading["error"] = "bb6 hit the 600s wall"
+            if reading["hangs"] >= 2:
+                raise SystemExit(
+                    f"STOP: chunk {chunk_index} hung twice (600s each); "
+                    f"last bb6_tail={(reading.get('bb6_tail') or '')[-1200:]}"
+                )
+            continue
         if rc != 0 or not workspace_entries.is_file():
             reading["error"] = f"bb6 rc={rc}" if rc else "entries.json missing"
             continue
