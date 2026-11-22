@@ -79,7 +79,7 @@ from ..services.trace_record import (
 )
 from ..services.rejections import RENDERED_CODES, render_for_code
 from ..services.traces import TraceStore
-from .arrival import prompt_tool_problems
+from .arrival import check_prompt_tools, prompt_tool_problems
 from .final_envelope import FinalEnvelopeError, unwrap_final_envelope
 from ..services.workspace import (
     MAX_WRITE_BYTES,
@@ -302,7 +302,7 @@ _DISCIPLINE_SECTIONS: tuple[tuple[str, frozenset[str], str], ...] = (
     ),
     (
         "write-back",
-        frozenset({"files"}),
+        frozenset({"files", "sources"}),
         "## 写在文件里的，要回读确认\n"
         "用 `files.write` / `shell.run` 写出来的东西，用 `files.read` 回读一次，"
         "确认它真的在磁盘上。\n"
@@ -311,7 +311,7 @@ _DISCIPLINE_SECTIONS: tuple[tuple[str, frozenset[str], str], ...] = (
     ),
     (
         "compute-vs-write",
-        frozenset({"files"}),
+        frozenset({"files", "shell"}),
         "## 要算的写成脚本，要写的直接写\n"
         "要【算】的东西（解析、统计、格式转换）—— 先写成脚本文件（`files.write`），"
         "再 `shell.run` 跑它（例：`python3 calc.py`）。\n"
@@ -363,7 +363,17 @@ def tool_families(toolset: ToolSet) -> set[str]:
     return {str(getattr(spec, "name", "")).split(".", 1)[0] for spec in toolset.specs() if getattr(spec, "name", "")}
 
 
-def execution_discipline(families: set[str]) -> str:
+_UPSTREAM_ALL_EXAMPLE = (
+    "例：`task.upstream_all` 返回 `{}` 只说明**没人往你这儿传数据**，"
+    "不代表**这件事没有数据** —— 数据很可能就在 `authorized_sources` 里，用 `sources.*` 去读。\n"
+)
+_NO_UPSTREAM_ALL_EXAMPLE = (
+    "例：取数工具返回空，只说明**这次没取到**，不代表**这件事没有数据** —— "
+    "换一个工具/来源再试。\n"
+)
+
+
+def execution_discipline(families: set[str], menu_names: set[str] | frozenset[str] = frozenset()) -> str:  # blame: whitelist — 空集只用于既有测试的旧签名
     """按本块**实际广告出来的工具族**装配纪律段：缺族 ⇒ 整段不出现。
 
     ★ C10：按段装配。**基准文本仍取 `EXECUTION_DISCIPLINE`** —— 这样
@@ -374,6 +384,8 @@ def execution_discipline(families: set[str]) -> str:
     for _name, need, section in _DISCIPLINE_SECTIONS:
         if not (need <= families) and section in text:
             text = text.replace(section, "")
+    if menu_names and "task.upstream_all" not in menu_names:
+        text = text.replace(_UPSTREAM_ALL_EXAMPLE, _NO_UPSTREAM_ALL_EXAMPLE)
     return text
 
 
@@ -2169,7 +2181,13 @@ class LoopIOImpl(LoopIO):
                     #   **system 的块后缀**：它是 load-bearing 的，丢了写块就退回
                     #   "产出物写不厚 / 用脚本模板化正文"。空串（契约未声明体量目标）
                     #   ⇒ 一个字节都不加（fail-closed）。
-                    + (f"\n\n{self.subtask.write_instruction}" if self.subtask.write_instruction else "")
+                    # ★ D2/D4：没有 files 族（空写区）时不渲染写指令 —— 那段通常点名
+                    #   `files.write`，而菜单里已经没有它；渲染只会让启动断言失败。
+                    + (
+                        f"\n\n{self.subtask.write_instruction}"
+                        if self.subtask.write_instruction and "files" in families
+                        else ""
+                    )
                     + "\n\nComplete this task using the tools available to you. "
                     "When finished, provide a clear, concise summary of:\n"
                     "- What you did\n"
@@ -2189,10 +2207,12 @@ class LoopIOImpl(LoopIO):
                     "（以你自己核过的产物为准）。\n"
                     "★★ 交上来的东西就是你的答卷：**空表、占位符、「我打算去读来源」这类东西不算数，"
                     "会被判回来**。\n"
-                    + render_prompt_contract(ANSWER_CONTRACT)
+                    + render_prompt_contract(ANSWER_CONTRACT, files_family="files" in families)
                     + block_completion_guidance(families)
                     + TOOL_USE_ENFORCEMENT_GUIDANCE
-                    + execution_discipline(families)
+                    + execution_discipline(
+                        families, {spec.name for spec in self.toolset.servable_specs()}
+                    )
                 ),
             },
             {"role": "user", "content": json.dumps(brief, ensure_ascii=False)},
@@ -2218,13 +2238,9 @@ class LoopIOImpl(LoopIO):
                 }
             )
         # ★ §形式主义-4①：提示词里点名的工具族，必须在本块菜单（可派发超集）里。
-        tool_problems = prompt_tool_problems(
+        check_prompt_tools(
             str(head[0]["content"]), {spec.name for spec in self.toolset.servable_specs()}
         )
-        if tool_problems:
-            raise RuntimeError(
-                f"block {self.subtask.id!r} prompt names tool families missing from its menu: {tool_problems}"
-            )
         return [*head, *(dict(message) for message in state.messages)]
 
     #: 「这个键对**另一个**块不可得」——比"值不同"更强的判断：不可得就不算恒定。

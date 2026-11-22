@@ -206,7 +206,11 @@ def render_ref_domain(authorized: Sequence[str], contract: Sequence[AnswerField]
     return f' -- "{ref.name}" must be {ref.domain}: {listed}'
 
 
-def render_prompt_contract(contract: Sequence[AnswerField] = ANSWER_CONTRACT) -> str:
+def render_prompt_contract(
+    contract: Sequence[AnswerField] = ANSWER_CONTRACT,
+    *,
+    files_family: bool = True,  # blame: whitelist — 只控制是否渲染 files 那句，不改答案形状
+) -> str:
     """系统提示里那一段 —— **形状只渲染一次**（`render_shape`），别在这里再复述一遍。
 
     `#39` 的教训：提示变长对小子模型不是中性的；所以这里只加"形状没说到的那些话"
@@ -214,7 +218,10 @@ def render_prompt_contract(contract: Sequence[AnswerField] = ANSWER_CONTRACT) ->
     """
     files = next((answer_field for answer_field in contract if not answer_field.required), None)
     tail = ""
-    if files is not None:
+    # ★ D4/D7: the `files` sentence names `files.write` / `shell.run`. A block whose
+    # menu has no files family must not be told those names (the startup assertion
+    # would fail, and the sentence would be unusable anyway).
+    if files is not None and files_family:
         tail = (
             f' If this block produces files, they only land on disk through "{files.name}" '
             f'({files.domain}) -- without it the downstream compile/test cannot run.'

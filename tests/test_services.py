@@ -698,6 +698,9 @@ def _produce_io(
         fetched={},
         upstream={},
         checks=BoundChecks(block="T-01"),
+        workspace=BoundWorkspace(
+            root=tmp_path / "ws", write_region=(block.output,), frozen_paths=()
+        ),
     )
     store = SnapshotStore(root=tmp_path / "s")
     return LoopIOImpl(
@@ -1307,7 +1310,7 @@ def test_the_write_output_instruction_reaches_the_model(tmp_path: Path) -> None:
         "WRITE BLOCK OUTPUT RULES.\n"
         "- 你产出的是 out.csv 【本身】，不是它的摘要或提纲。\n"
         "- 体量：至少 2000 字符的成品内容。\n"
-        "- 直接写进文件：第一次 `files.write`，之后用 `append=true` 续写。\n"
+        "- 直接写进文件，分几次续写。\n"
     )
     block = replace(
         subtask("T-01", output="out.csv", mode="write", axis="source"),

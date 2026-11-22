@@ -17,13 +17,15 @@ import re
 from typing import Any
 
 __all__ = [
-    "ArrivalConfigError",
     "BRIEF_KEYS",
     "CONTRACT_TO_BRIEF",
     "INTERNAL_FIELDS",
     "MODEL_VISIBLE_FIELDS",
+    "ArrivalConfigError",
+    "PromptToolError",
     "arrival_problems",
     "check_internal_fields",
+    "check_prompt_tools",
     "prompt_tool_problems",
 ]
 
@@ -121,13 +123,44 @@ def arrival_problems(
     return tuple(problems)
 
 
-#: 只强制 §1 按菜单**整段渲染**的两族（`semantics` / `check`）；`files`/`shell`/`sources`
-#: 在无工作区/无来源的部署里仍是基础提示的一部分，不能拿它误报。
-_TOOL_FAMILY_RE = re.compile(r"\b(semantics|check)\.[a-z_]+")
+#: ★ D4：新工具面的 8 个动词。只有在**工具调用形状**里出现才算点名：
+#: 反引号（`` `read` ``）或后跟左括号（`read(`）—— 散文里的 "read the file" 不算。
+_NEW_TOOL_VERBS = frozenset({"read", "grep", "write", "edit", "run", "check", "describe", "semantics"})
+_DOTTED_TOOL_RE = re.compile(r"\b((?:sources|files|task|check|semantics|traces|shell)\.[a-z_]+)\b")
+_BACKTICK_RE = re.compile(r"`([a-z_]+)`")
+_CALL_RE = re.compile(r"\b(read|grep|write|edit|run|check|describe|semantics)\(")
+
+
+class PromptToolError(RuntimeError):
+    """D4: the system prompt names a tool this block's menu does not contain."""
+
+    code = "prompt_names_missing_tool"
+
+    def __init__(self, missing: tuple[str, ...], menu: tuple[str, ...]) -> None:
+        self.missing = missing
+        self.menu = menu
+        super().__init__(
+            f"prompt names tools missing from this block's menu: {{'missing': {list(missing)!r}, "
+            f"'menu': {list(menu)!r}}}"
+        )
 
 
 def prompt_tool_problems(system: str, menu_names: set[str] | frozenset[str]) -> tuple[str, ...]:
-    """提示词点名了、但本块菜单里没有的工具族（返回族名，空 = 一致）。"""
-    used = {match.group(1) for match in _TOOL_FAMILY_RE.finditer(str(system))}
-    have = {str(name).split(".", 1)[0] for name in menu_names}
+    """D4: tool names written in the prompt that this block's menu does not hold.
+
+    Old dotted names (``files.write``) are always tool references; the new bare
+    verbs count only in a call shape (backticked or followed by ``(``).
+    """
+    text = str(system)
+    used = {match.group(1) for match in _DOTTED_TOOL_RE.finditer(text)}
+    used |= {match.group(1) for match in _BACKTICK_RE.finditer(text) if match.group(1) in _NEW_TOOL_VERBS}
+    used |= {match.group(1) for match in _CALL_RE.finditer(text) if match.group(1) in _NEW_TOOL_VERBS}
+    have = {str(name) for name in menu_names}
     return tuple(sorted(used - have))
+
+
+def check_prompt_tools(system: str, menu_names: set[str] | frozenset[str]) -> None:
+    """Raise :class:`PromptToolError` when the prompt names an unavailable tool."""
+    missing = prompt_tool_problems(system, menu_names)
+    if missing:
+        raise PromptToolError(missing, tuple(sorted(str(name) for name in menu_names)))

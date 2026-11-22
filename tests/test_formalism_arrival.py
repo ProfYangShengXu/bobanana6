@@ -83,7 +83,7 @@ def test_the_whitelist_cannot_swallow_a_model_visible_field() -> None:
 
 def test_prompt_tool_families_must_be_in_the_menu() -> None:
     assert prompt_tool_problems("call semantics.lookup and check.local", {"files.write"}) == (
-        "check",
-        "semantics",
+        "check.local",
+        "semantics.lookup",
     )
     assert prompt_tool_problems("call semantics.lookup", {"semantics.lookup"}) == ()
