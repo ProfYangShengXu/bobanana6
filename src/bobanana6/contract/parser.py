@@ -31,6 +31,7 @@ from ..core.model import (
     EOL_MODES,
     KNOWN_KINDS,
     Constraint,
+    ConstraintGuide,
     ConstraintBundle,
     DeliverableField,
     DeliverableSpec,
@@ -583,6 +584,33 @@ def _constraints(
     return tuple(constraints)
 
 
+def _checklist(raw_items: Any, *, source: str) -> tuple[ConstraintGuide, ...]:
+    """D6: `constraints.checklist[]` -> (rule, example, counter); example is mandatory."""
+    if raw_items is None:
+        return ()
+    if not isinstance(raw_items, Sequence) or isinstance(raw_items, (str, bytes)):
+        _fail(source, "$.constraints.checklist", "checklist must be a list", "type")
+    guides: list[ConstraintGuide] = []
+    for index, raw in enumerate(raw_items):
+        path = f"$.constraints.checklist[{index}]"
+        if not isinstance(raw, Mapping):
+            _fail(source, path, "a checklist item must be a mapping", "type")
+        unknown = sorted(set(raw) - {"rule", "example", "counter"})
+        if unknown:
+            _fail(source, path, f"unknown keys {unknown!r}", "additionalProperties")
+        rule = raw.get("rule")
+        example = raw.get("example")
+        counter = raw.get("counter", "")  # blame: whitelist — 反例可缺省，缺了只少一行
+        if not isinstance(rule, str) or not rule.strip():
+            _fail(source, f"{path}.rule", "rule must be a non-empty string", "required")
+        if not isinstance(example, str) or not example.strip():
+            _fail(source, f"{path}.example", "example must be a non-empty string", "required")
+        if not isinstance(counter, str):
+            _fail(source, f"{path}.counter", "counter must be a string", "type")
+        guides.append(ConstraintGuide(rule=rule.strip(), example=example.strip(), counter=counter.strip()))
+    return tuple(guides)
+
+
 def _unmapped(data: Mapping[str, Any], source: str) -> tuple[tuple[str, str], ...]:
     raw_items = data.get("unmapped", ())  # blame: fail-closed — 缺声明 ⇒ 没有"允许未映射"的例外，方向保守
     if raw_items is None:
@@ -658,7 +686,7 @@ def parse_contract(
         constraints = {}
     if not isinstance(constraints, Mapping):
         _fail(source, "$.constraints", "constraints must be a mapping of hard/soft", "type")
-    unknown = sorted(set(constraints) - {"hard", "soft"})
+    unknown = sorted(set(constraints) - {"hard", "soft", "checklist"})
     if unknown:
         _fail(source, "$.constraints", f"unknown groups {unknown!r}", "additionalProperties")
     share_state = data.get("sources_share_state", False)  # blame: fail-open — ★★该改：#25 那条代判据的落点。缺声明即"不共享状态"⇒ 切分器照样按来源扇出；正确的告警是"这件事没被声明"
@@ -691,6 +719,7 @@ def parse_contract(
         sources=sources,
         notes=notes,
         sources_share_state=share_state,
+        checklist=_checklist(constraints.get("checklist"), source=source),
     )
     return ContractDocument(
         contract=contract,

@@ -10,7 +10,7 @@ from pathlib import Path
 
 from tests.test_volume_prompt import _system_prompt, _task
 
-SECTIONS = ("<task>", "<constraints>", "<data>", "<delivery>", "<engine>")
+SECTIONS = ("<task>", "<data>", "<delivery>", "<engine>")
 
 
 def test_sections_appear_in_order(tmp_path: Path) -> None:

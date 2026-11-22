@@ -528,6 +528,25 @@ class CandidateFormatError(ValueError):
         return dict(self._feedback)
 
 
+def render_constraint_checklist(contract: Any) -> str:
+    """D6: render `constraints.checklist[]` as rule / example / counterexample.
+
+    Empty contract checklist -> empty string: the <constraints> section is then
+    absent byte-for-byte (no placeholder).
+    """
+    guides = tuple(getattr(contract, "checklist", ()) or ())
+    if not guides:
+        return ""
+    lines = ["", "<constraints>"]
+    for index, guide in enumerate(guides, start=1):
+        lines.append(f"{index}. 规则：{guide.rule}")
+        lines.append(f"   正例：{guide.example}")
+        if getattr(guide, "counter", ""):
+            lines.append(f"   反例：{guide.counter}")
+    lines.append("</constraints>")
+    return "\n".join(lines)
+
+
 def no_write_scope_note(toolset: ToolSet) -> str:
     """D2: the identity sentence for a block whose write region is empty.
 
@@ -2167,7 +2186,9 @@ class LoopIOImpl(LoopIO):
                         if self.subtask.write_instruction and "files" in families
                         else ""
                     )
-                    + "\n</task>\n\n<constraints>\n</constraints>\n\n<data>\n</data>"
+                    + "\n</task>"
+                    + render_constraint_checklist(self.toolset.task.contract())
+                    + "\n\n<data>\n</data>"
                     + "\n\n<delivery>"
                     + (
                         "\n\n汇报写在答案 JSON 的 `summary` 字段里（判定器不读它），产物本身照下面的形状交。\n"

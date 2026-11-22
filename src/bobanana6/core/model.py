@@ -563,6 +563,19 @@ class SourceRef:
 
 
 @dataclass(frozen=True)
+class ConstraintGuide:
+    """D6: one task-level hard constraint as (rule, example, counterexample)."""
+
+    rule: str  # external:assemble_impl —— 渲染进 <constraints> 的规则行
+    example: str  # external:assemble_impl —— 规则的正例行
+    counter: str = ""  # external:assemble_impl —— 规则的反例行。# blame: whitelist — 可缺省，缺了只少一行
+
+    def __post_init__(self) -> None:
+        _require_non_empty(self.rule, "ConstraintGuide.rule must not be empty")
+        _require_non_empty(self.example, "ConstraintGuide.example must not be empty")
+
+
+@dataclass(frozen=True)
 class TaskContract:
     """The task as data. Parsing a task file is a later unit's job."""
 
@@ -575,6 +588,9 @@ class TaskContract:
     #: 拆开就是 fake parallelism —— 但这不是壳替任务猜的：是任务【声明】的。
     #: 壳的判据是"声明了就别按来源扇出"，不是"数来源个数"。
     sources_share_state: bool = False  # core:split —— 切分策略据此回落单块，split 检查据此拦多块计划
+    #: ★ D6：任务级硬约束的「规则 / 正例 / 反例」清单，渲染进 <constraints>。
+    #: 空 = 契约没写 ⇒ 块提示里一个字节都不加。
+    checklist: tuple[ConstraintGuide, ...] = ()  # external:assemble_impl —— 只进提示，不参与判定。# blame: whitelist — 空清单合法
 
     def __post_init__(self) -> None:
         _require_non_empty(self.task_id, "TaskContract.task_id must not be empty")
