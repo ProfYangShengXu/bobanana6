@@ -713,6 +713,10 @@ class ToolSet:
     #: ★★ 本块**有交付物**吗 —— 由装配方从 `subtask.output × contract.deliverables` 现算。
     #: 没有 ⇒ 不广告 `check.*`（一个不产出交付物的块，让它自查"这一块过没过"是噪声）。
     has_deliverable: bool = False  # blame: fail-closed — 省略即"本块不产出交付物"⇒ 不广告 check.*
+    #: ★ D2：写区为空时默认**不广告** `files.*`（能力没授予，就不该出现在菜单上）。
+    #: ``True`` = `BB6_ADVERTISE_WRITE_WITHOUT_REGION=1` 的旧行为：照旧广告，
+    #: 由描述说明"没有写区"，让调用撞出错误。
+    advertise_empty_write: bool = False  # blame: fail-closed — 省略即隐藏，方向保守
     def __post_init__(self) -> None:
         if self.subtask == "":
             raise ValueError("ToolSet.subtask must not be empty")
@@ -751,6 +755,15 @@ class ToolSet:
         if name.startswith("sources.") and self.sources is None:
             return False
         if name.startswith(("files.", "shell.")) and self.workspace is None:
+            return False
+        # ★ D2：空写区 = 本块没有写权限。菜单里不出现 files.*（读和写都不出现：
+        #   “能写什么就能读什么”是同一条权限）。旧行为保留给开关。
+        if (
+            name.startswith("files.")
+            and self.workspace is not None
+            and not getattr(self.workspace, "write_region", ())
+            and not self.advertise_empty_write
+        ):
             return False
         if name.startswith("traces.") and self.traces is None:
             return False

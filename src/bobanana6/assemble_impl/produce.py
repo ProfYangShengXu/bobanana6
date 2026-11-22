@@ -537,6 +537,23 @@ class CandidateFormatError(ValueError):
         return dict(self._feedback)
 
 
+def no_write_scope_note(toolset: ToolSet) -> str:
+    """D2: the identity sentence for a block whose write region is empty.
+
+    It is not a hint about a tool -- it says the *capability* is not granted, so
+    the answer has to go through `rows`. Empty string for any block that can
+    write (or when the old advertising switch is on).
+    """
+    workspace = getattr(toolset, "workspace", None)
+    if workspace is None:
+        return ""
+    if getattr(toolset, "advertise_empty_write", False):
+        return ""
+    if getattr(workspace, "write_region", ()):
+        return ""
+    return "本块没有写权限：本块的写区为空，产物只能走答案的 rows。"
+
+
 def _actual_scope_note(toolset: ToolSet, name: str) -> str:
     """★ 缺口①：把**本块真实的**边界写进工具描述，而不是等模型撞出错误再学。
 
@@ -2282,6 +2299,11 @@ class LoopIOImpl(LoopIO):
         }
         parts = [
             "You are a focused subagent working on a specific delegated task.",
+        ]
+        note = no_write_scope_note(self.toolset)
+        if note:
+            parts.append(note)
+        parts += [
             "",
             "TOOL CALLS:",
             "Tool calls are read **only** from the tool channel (`tool_calls`). A call written as",

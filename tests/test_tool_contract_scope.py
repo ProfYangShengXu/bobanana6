@@ -67,14 +67,20 @@ def test_the_write_tools_state_the_real_region_and_the_bytes_cap(tmp_path: Path)
 
 
 def test_an_empty_write_region_is_stated_as_no_file_scope(tmp_path: Path) -> None:
+    """D2: the old "advertise + describe" shape is now behind the switch."""
     toolset, _registry = _full_toolset(tmp_path)
     blocked = replace(
         toolset,
         workspace=BoundWorkspace(root=tmp_path / "empty", write_region=(), frozen_paths=()),
+        advertise_empty_write=True,
     )
     description = _descriptions(blocked)["files.write"]
     assert "没有文件写区" in description
     assert "you_may_write=[]" not in description
+    # default (no switch): the tool is not in the menu at all
+    assert "files.write" not in _descriptions(
+        replace(blocked, advertise_empty_write=False)
+    )
 
 
 def test_the_description_says_the_limit_but_the_judgement_is_unchanged() -> None:

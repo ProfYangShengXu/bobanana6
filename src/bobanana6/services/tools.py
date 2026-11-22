@@ -12,6 +12,7 @@ decides whether a block passed -- that is ``core/kernel.py``.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -548,6 +549,8 @@ def build_toolset(
         has_deliverable=subtask.output in contract.deliverable_names,
         allowed_inputs=subtask.inputs,
         inherited_sources=inherited_sources,
+        # ★ D2：空写区默认隐藏 files.*；这个环境开关恢复旧的“广告 + 描述说明”行为。
+        advertise_empty_write=os.environ.get("BB6_ADVERTISE_WRITE_WITHOUT_REGION") == "1",
     )
 
 
