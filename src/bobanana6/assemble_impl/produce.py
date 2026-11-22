@@ -232,89 +232,130 @@ TOOL_USE_ENFORCEMENT_GUIDANCE = (
 #:     `verification`         交之前不调 `check.local`
 #:     `external_state_verification` 写了文件不回读确认
 #:   ⇒ 这不是七条泛泛的"好习惯"，是七条**对着已知症状**写的规矩。
-EXECUTION_DISCIPLINE = (
-    "\n\n# 干活纪律\n"
-    "## 工具说没有，先换个办法再问一次\n"
-    "你问「有没有数据」，答「没有」—— 这可能是真的，也可能是你问错了地方。\n"
-    "★ 换一个工具、换一个说法再试一次，然后才下结论。\n"
-    "例：`task.upstream_all` 返回 `{}` 只说明**没人往你这儿传数据**，"
-    "不代表**这件事没有数据** —— 数据很可能就在 `authorized_sources` 里，用 `sources.*` 去读。\n"
-    "## 拿到空结果，先去取事实，不是换个写法再跑\n"
-    "命令跑出来是空的、或者 0 条匹配 —— 那不是在说「再多跑一遍」，是在说**你猜的名字、路径或格式不对**。\n"
-    "★ 第一步是把事实取回来：列一下目录看实际有什么、读一行看实际的格式，然后照着**真样子**重写命令。\n"
-    "★ 同一条命令换个措辞反复跑，结果只会一直是空的 —— 那不是努力，是原地打转，白白烧掉这一块的预算。\n"
-    "## 先拿到手，再动手\n"
-    "还没看到任何数据就开始写答案，等于交白卷。\n"
-    "★ 顺序是：读来源 → 看懂了 → 再算、再写。别跳。\n"
-    "## 数字必须真的算过\n"
-    "合计、比例、计数、排序 —— 先把程序写成脚本文件，再用 `shell.run` 跑它。\n"
-    "★ 不要把一大段代码内联进命令里（heredoc / `-c`）：那样的程序下一轮没法改，"
-    "只能整份重抄。\n"
-    "★ 「看起来应该是……」不是数据。凭印象写的数字会被判错。\n"
-    "## 不确定就先查，别猜\n"
-    "不知道一个词的确切口径 → `semantics.lookup`。\n"
-    "不知道某个字段对应什么概念 → `semantics.map`。\n"
-    "★ 查不到就在答案里说「这条读不出来」—— 这是合格的交付，不是失败。\n"
-    "## 来源里的值原样抄\n"
-    "代码、编号、金额、日期 —— 逐字照抄，不要顺手改。\n"
-    "★ 它长得奇怪不等于它写错了。你改它的那一刻，溯源就断了。\n"
-    "## 交之前，自己回答三个问题\n"
-    "别问别人「我过了吗」—— 问你【自己】：\n"
-    "① 正确性：题目要求的每一条，我这份产物都做到了吗？\n"
-    "② 有据：我写的每个值，都能指回我读过的哪一份来源吗？\n"
-    "③ 格式：形状对不对（列名、行、ref）？\n"
-    "★ 三个问题的答案里有任何一个「没有」—— 那就还没干完，回去接着干。\n"
-    "★ `check.local` 是辅助（它能告诉你哪条不过），不是判据：\n"
-    "  它过了不等于你做对了，它只说这一块现在没被拒。\n"
-    "## 写在文件里的，要回读确认\n"
-    "用 `files.write` / `shell.run` 写出来的东西，用 `files.read` 回读一次，"
-    "确认它真的在磁盘上。\n"
-    "★ `files.read` 读的就是【你有权写的那些文件】（含你自己的产物）；"
-    "别拿 `sources.read` 去读它们（那条只认被授权的来源）。\n"
-    "★ 「我以为写好了」和「它真的在磁盘上」是两件事。\n"
-    "## 要算的写成脚本，要写的直接写\n"
-    "要【算】的东西（解析、统计、格式转换）—— 先写成脚本文件（`files.write`），"
-    "再 `shell.run` 跑它（例：`python3 calc.py`）。\n"
-    "要【写】的内容（正文、说明、报告这类文字）—— 直接写进文件：`files.write`，"
-    "长就分几次写，续写用 `append=true`。\n"
-    "★ 不要另写一个「生成这段文字的脚本」再跑它：脚本循环填出来的是模板 ——"
-    "同一个值被填进每一行，看着整齐，其实没有一行是针对它自己写出来的。\n"
-    "★ 脚本只用于【要算的东西】，不用于产出文字本身。\n"
-    "★ 判据：这段文字是我逐句想出来的，还是循环填出来的？后者一律不合格。\n"
-    "## 产物长就分几次写\n"
-    "比一次能写的长 ⇒ 分几次写：\n"
-    "  第 1 次 `files.write`（不带 `append`，建文件）；\n"
-    "  之后每次 `files.write` + `append=true` 续写，每段自己以换行收尾。\n"
-    "★ 每写完一段，用 `files.read` 回读【最后那一段】（带 `offset`，不是整份），"
-    "确认接上了再写下一段 —— 别靠记忆接。\n"
-    "★ `offset` 从 0 起算：给大了只会回一个空窗、不会报错，"
-    "别把空窗当成「没写进去」。\n"
-    "## 脚本要落成文件，改动用 `files.patch`\n"
-    "要改已经写好的脚本，用 `files.patch` 改那几行，不要整份重写："
-    "整份重写会把上一轮已经改对的地方又写回去，错越改越多。\n"
-    "★ 不要在命令里内联一大段代码 —— 那样的脚本只活在那一轮里；下一轮想改它，"
-    "手上没有可改的东西，只能从头再抄一遍。\n"
-    "例：脚本里 `total = sum(x)` 少除了一次 `len(x)` —— 就 patch 这一行，"
-    "别把整个文件重发一遍。"
+#: ★★ C10：纪律段按**工具族**装配，不再是一份常量发给所有块。
+#: 每段 = (段名, 需要的工具族, 文本)。缺族 ⇒ 整段不出现。
+#: 判据：读块（没有 files 族）的系统提示里不出现 `files.write` / `append=true` / `files.patch`。
+_DISCIPLINE_SECTIONS: tuple[tuple[str, frozenset[str], str], ...] = (
+    (
+        "lost-data",
+        frozenset(),
+        "## 工具说没有，先换个办法再问一次\n"
+        "你问「有没有数据」，答「没有」—— 这可能是真的，也可能是你问错了地方。\n"
+        "★ 换一个工具、换一个说法再试一次，然后才下结论。\n"
+        "例：`task.upstream_all` 返回 `{}` 只说明**没人往你这儿传数据**，"
+        "不代表**这件事没有数据** —— 数据很可能就在 `authorized_sources` 里，用 `sources.*` 去读。\n",
+    ),
+    (
+        "empty-result",
+        frozenset(),
+        "## 拿到空结果，先去取事实，不是换个写法再跑\n"
+        "命令跑出来是空的、或者 0 条匹配 —— 那不是在说「再多跑一遍」，是在说**你猜的名字、路径或格式不对**。\n"
+        "★ 第一步是把事实取回来：列一下目录看实际有什么、读一行看实际的格式，然后照着**真样子**重写命令。\n"
+        "★ 同一条命令换个措辞反复跑，结果只会一直是空的。\n",
+    ),
+    (
+        "read-first",
+        frozenset(),
+        "## 先拿到手，再动手\n"
+        "还没看到任何数据就开始写答案，等于交白卷。\n"
+        "★ 顺序是：读来源 → 看懂了 → 再算、再写。别跳。\n",
+    ),
+    (
+        "numbers",
+        frozenset({"files", "shell"}),
+        "## 数字必须真的算过\n"
+        "合计、比例、计数、排序 —— 先把程序写成脚本文件，再用 `shell.run` 跑它。\n"
+        "★ 不要把一大段代码内联进命令里（heredoc / `-c`）：那样的程序下一轮没法改，"
+        "只能整份重抄。\n"
+        "★ 「看起来应该是……」不是数据。凭印象写的数字会被判错。\n",
+    ),
+    (
+        "semantics",
+        frozenset({"semantics"}),
+        "## 不确定就先查，别猜\n"
+        "不知道一个词的确切口径 → `semantics.lookup`。\n"
+        "不知道某个字段对应什么概念 → `semantics.map`。\n"
+        "★ 查不到就在答案里说「这条读不出来」—— 这是合格的交付，不是失败。\n",
+    ),
+    (
+        "verbatim",
+        frozenset(),
+        "## 来源里的值原样抄\n"
+        "代码、编号、金额、日期 —— 逐字照抄，不要顺手改。\n"
+        "★ 它长得奇怪不等于它写错了。你改它的那一刻，溯源就断了。\n",
+    ),
+    (
+        "self-check",
+        frozenset(),
+        "## 交之前，自己回答三个问题\n"
+        "别问别人「我过了吗」—— 问你【自己】：\n"
+        "① 正确性：题目要求的每一条，我这份产物都做到了吗？\n"
+        "② 有据：我写的每个值，都能指回我读过的哪一份来源吗？\n"
+        "③ 格式：形状对不对（列名、行、ref）？\n"
+        "★ 三个问题的答案里有任何一个「没有」—— 那就还没干完，回去接着干。\n",
+    ),
+    (
+        "check-local",
+        frozenset({"check"}),
+        "★ `check.local` 是辅助（它能告诉你哪条不过），不是判据：\n"
+        "  它过了不等于你做对了，它只说这一块现在没被拒。\n",
+    ),
+    (
+        "write-back",
+        frozenset({"files"}),
+        "## 写在文件里的，要回读确认\n"
+        "用 `files.write` / `shell.run` 写出来的东西，用 `files.read` 回读一次，"
+        "确认它真的在磁盘上。\n"
+        "★ `files.read` 读的就是【你有权写的那些文件】（含你自己的产物）；"
+        "别拿 `sources.read` 去读它们（那条只认被授权的来源）。\n",
+    ),
+    (
+        "compute-vs-write",
+        frozenset({"files"}),
+        "## 要算的写成脚本，要写的直接写\n"
+        "要【算】的东西（解析、统计、格式转换）—— 先写成脚本文件（`files.write`），"
+        "再 `shell.run` 跑它（例：`python3 calc.py`）。\n"
+        "要【写】的内容（正文、说明、报告这类文字）—— 直接写进文件：`files.write`，"
+        "长就分几次写，续写用 `append=true`。\n"
+        "★ 不要另写一个「生成这段文字的脚本」再跑它：脚本循环填出来的是模板 ——"
+        "同一个值被填进每一行，看着整齐，其实没有一行是针对它自己写出来的。\n"
+        "★ 脚本只用于【要算的东西】，不用于产出文字本身。\n",
+    ),
+    (
+        "long-write",
+        frozenset({"files"}),
+        "## 产物长就分几次写\n"
+        "比一次能写的长 ⇒ 分几次写：\n"
+        "  第 1 次 `files.write`（不带 `append`，建文件）；\n"
+        "  之后每次 `files.write` + `append=true` 续写，每段自己以换行收尾。\n"
+        "★ 每写完一段，用 `files.read` 回读【最后那一段】（带 `offset`，不是整份），"
+        "确认接上了再写下一段 —— 别靠记忆接。\n"
+        "★ `offset` 从 0 起算：给大了只会回一个空窗、不会报错，"
+        "别把空窗当成「没写进去」。\n",
+    ),
+    (
+        "patch-script",
+        frozenset({"files"}),
+        "## 脚本要落成文件，改动用 `files.patch`\n"
+        "要改已经写好的脚本，用 `files.patch` 改那几行，不要整份重写："
+        "整份重写会把上一轮已经改对的地方又写回去，错越改越多。\n"
+        "★ 不要在命令里内联一大段代码 —— 那样的脚本只活在那一轮里；下一轮想改它，"
+        "手上没有可改的东西，只能从头再抄一遍。\n",
+    ),
 )
 
-#: ★★ §形式主义-1：提示词里**点名某个工具族**的段落，必须由本块**实际菜单**决定去留。
-#: 三个整段/整句抽出来，`execution_discipline()` / `block_completion_guidance()` 按
-#: `toolset.specs()` 的族名删减；菜单里没有的族，一个字都不出现。
-#: 判据不是"以前这么写"：`core/ports.py:758-760` 已经按契约/交付物把这两族门控掉了，
-#: 而提示词无条件点名它们 ⇒ 模型调用 `unknown tool`，账还记在模型头上。
-_SEMANTICS_SECTION = (
-    "## 不确定就先查，别猜\n"
-    "不知道一个词的确切口径 → `semantics.lookup`。\n"
-    "不知道某个字段对应什么概念 → `semantics.map`。\n"
-    "★ 查不到就在答案里说「这条读不出来」—— 这是合格的交付，不是失败。\n"
-)
-_CHECK_LOCAL_BLOCK = (
-    "★ `check.local` 是辅助（它能告诉你哪条不过），不是判据：\n"
-    "  它过了不等于你做对了，它只说这一块现在没被拒。\n"
-)
+#: 全量拼接（旧名字保留：快照测试与外部引用仍可用；新代码走 `execution_discipline()`）。
+EXECUTION_DISCIPLINE = "\n\n# 干活纪律\n" + "".join(t for _n, _f, t in _DISCIPLINE_SECTIONS)
+#: 取数指引的两种说法（有 / 没有 sources.* 时）。
 _SOURCES_CLAUSE = "你被授权读的来源就在 brief 的 `authorized_sources` 里，用 `sources.*` 去读它们。"
 _SOURCES_CLAUSE_NEUTRAL = "你被授权读的输入在 brief 里；没有数据就先取数，不要先写答案。"
+
+#: 「大表不要手写」这一条要求 `files` + `shell` 两族；缺任一族就整条删掉。
+_BIG_TABLE_BULLET = (
+    "★ 大表不要手写：算得出来的东西让程序去算 —— 但**先把程序写成一个脚本文件**"
+    "（`files.write`），再用 `shell.run` 跑它；不要在 shell 命令里内联一大段代码"
+    "（`python3 << 'EOF' … EOF`、`python3 -c \"…一大段…\"`）。\n"
+)
 
 
 def tool_families(toolset: ToolSet) -> set[str]:
@@ -323,20 +364,27 @@ def tool_families(toolset: ToolSet) -> set[str]:
 
 
 def execution_discipline(families: set[str]) -> str:
-    """按菜单删减 `EXECUTION_DISCIPLINE`：没有 `semantics.*` 就没有口径段，没有 `check.*` 就没有自查段。"""
+    """按本块**实际广告出来的工具族**装配纪律段：缺族 ⇒ 整段不出现。
+
+    ★ C10：按段装配。**基准文本仍取 `EXECUTION_DISCIPLINE`** —— 这样
+    「删掉某一段 ⇒ 它的检查必须红」那组变异测试依然有效（它们 patch 这个常量）。
+    缺族时逐段删除（只删还在文本里的段，兼容被 patch 过的常量）。
+    """
     text = EXECUTION_DISCIPLINE
-    if "semantics" not in families:
-        text = text.replace(_SEMANTICS_SECTION, "")
-    if "check" not in families:
-        text = text.replace(_CHECK_LOCAL_BLOCK, "")
+    for _name, need, section in _DISCIPLINE_SECTIONS:
+        if not (need <= families) and section in text:
+            text = text.replace(section, "")
     return text
 
 
 def block_completion_guidance(families: set[str]) -> str:
-    """按菜单渲染取数指引：没有 `sources.*` 时不点名那一族。"""
-    if "sources" in families:
-        return BLOCK_COMPLETION_GUIDANCE
-    return BLOCK_COMPLETION_GUIDANCE.replace(_SOURCES_CLAUSE, _SOURCES_CLAUSE_NEUTRAL)
+    """按菜单渲染：没有 `sources.*` 不点名来源；没有 `files`+`shell` 不提"写脚本"。"""
+    text = BLOCK_COMPLETION_GUIDANCE
+    if "sources" not in families:
+        text = text.replace(_SOURCES_CLAUSE, _SOURCES_CLAUSE_NEUTRAL)
+    if not {"files", "shell"} <= families:
+        text = text.replace(_BIG_TABLE_BULLET, "")
+    return text
 
 
 #: ★ ``json_schema`` 形式，由契约的结构化形态生成（`answer_contract.py::candidate_schema`）。
@@ -3445,6 +3493,10 @@ class LoopIOImpl(LoopIO):
                 "finish_reason": "error",
                 "finish_reason_source": "declared_by_client_exception",
                 "content_chars": 0,
+                "content": "",
+                "content_sha256": hashlib.sha256(b"").hexdigest(),
+                "carry_back_keys": [],
+                "carry_back_chars": {},
                 "tool_calls": [],
                 "usage": {},
                 "error": f"{type(error).__name__}: {error}",
@@ -3456,13 +3508,22 @@ class LoopIOImpl(LoopIO):
                 for call in (response.tool_calls if response is not None else ())
                 if isinstance(call, Mapping)
             ]
+            text_full = str(response.text or "") if response is not None else ""
+            carry = dict(getattr(response, "carry_back", {}) or {}) if response is not None else {}
             payload = {
                 "turn": self.calls,
                 "finish_reason": "tool_calls" if calls else "stop",
                 # The adapter does not surface the wire `finish_reason`; say the value is
                 # derived from the response shape instead of pretending it is upstream's.
                 "finish_reason_source": "derived_from_response_shape",
-                "content_chars": len(str(response.text or "")) if response is not None else 0,
+                "content_chars": len(text_full),
+                # CU-BB6-04: 正文原文进现场层（截断 2000 字，另存全文 sha），
+                # 只加字段不改判定 —— 否则"空回答"永远只剩一个 0，无法归因。
+                "content": text_full[:2000],
+                "content_truncated": len(text_full) > 2000,
+                "content_sha256": hashlib.sha256(text_full.encode("utf-8")).hexdigest(),
+                "carry_back_keys": sorted(carry),
+                "carry_back_chars": {k: len(str(v)) for k, v in carry.items()},
                 "tool_calls": [name for name in calls if name],
                 "usage": usage,
             }
