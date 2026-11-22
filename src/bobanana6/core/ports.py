@@ -382,6 +382,17 @@ class ToolSpec:
 #: 18 条合计约 3 KB —— 每轮常驻，所以每条都按"决策信息"写，
 #: 不重复 `returns` 里的类型说明。
 _TOOL_DESCRIPTIONS: dict[str, str] = {
+    "read": (
+        "何时用：读你有权读的东西。path 由壳解析身份：写区内=自己的文件，"
+        "授权来源=来源名，@<块id>/<路径>=上游交付物。"
+        "输入：path；可选 offset（1 起）/limit。"
+        "何时不用：整份大文件不要硬读 —— 用 grep 先定位，再 read 窗口。"
+    ),
+    "grep": (
+        "何时用：按内容找位置，比整份读省上下文。pattern 是正则。"
+        "输入：pattern；可选 path（限定范围）、context（上下文行数）、limit。"
+        "何时不用：知道行号时直接 read(offset)。"
+    ),
     # -- task：我是谁 / 我的输入 / 我的契约 ---------------------------------- #
     "task.mysubtask": (
         "何时用：开工前确认【你自己这一块】的任务 —— 产出哪个文件、什么模式、"
@@ -550,6 +561,24 @@ _TOOL_DESCRIPTIONS: dict[str, str] = {
 
 
 _BASE_TOOL_SPECS: tuple[ToolSpec, ...] = (
+    # ★★ D8a：一个动作一个入口。`read` 用 path 让壳解析 identity（文件/来源/上游），
+    # 旧名字保留为只派发别名（D8c 才移出菜单）。
+    ToolSpec(
+        "read",
+        ("path",),
+        "identity + one numbered window + next_offset",
+        optional=("offset", "limit"),
+        group="io",
+        description=_TOOL_DESCRIPTIONS["read"],
+    ),
+    ToolSpec(
+        "grep",
+        ("pattern",),
+        "path:line + one context line + remaining hits",
+        optional=("path", "context", "limit"),
+        group="io",
+        description=_TOOL_DESCRIPTIONS["grep"],
+    ),
     ToolSpec("semantics.lookup", ("term",), "concept+unit+definition+aliases",
              group="semantics", description=_TOOL_DESCRIPTIONS["semantics.lookup"]),
     ToolSpec("semantics.map", ("field",), "concept_id | unmapped",
@@ -766,6 +795,14 @@ class ToolSet:
         ):
             return False
         if name.startswith("traces.") and self.traces is None:
+            return False
+        # ★ D8a：read/grep 需要一个可读通道（来源 / 工作区 / 上游 / traces）。
+        if name in ("read", "grep") and not (
+            self.sources is not None
+            or self.workspace is not None
+            or self.traces is not None
+            or self.allowed_inputs
+        ):
             return False
         # ★ D3：没有声明输入 ⇒ 取上游的工具不注册。判据是 `allowed_inputs`，
         #   不是“工具槽存在”—— 槽永远存在，那样写等于没门。

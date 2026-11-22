@@ -36,6 +36,7 @@ from ..sources.form import SourceForm, decode_body, form_for
 from .command_guard import inline_script_problem
 from .textops import (
     DEFAULT_LIMIT,
+    MAX_LIMIT,
     TARGETS,
     TextArgumentError,
     grep_names,
@@ -77,6 +78,8 @@ Handler = Callable[[Mapping[str, Any]], str]
 #: a constraint's ``spec.requires`` against this inventory, so it must be the
 #: real list, not a guess.
 TOOL_NAMES: tuple[str, ...] = (
+    "read",
+    "grep",
     "semantics.lookup",
     "semantics.map",
     "semantics.check",
@@ -610,6 +613,86 @@ def build_registry(
             )
         )
 
+    def _identity_text(path: str) -> tuple[str, str]:
+        """D8a: resolve a path to (identity, text); refusal is named."""
+        if path.startswith("@"):
+            rest = path[1:]
+            block_id, _, name = rest.partition("/")
+            parts = getattr(toolset.task, "upstream_parts", {}) or {}
+            key = name or next(
+                (key for key, part in parts.items() if str(part.get("producer") or "") == block_id),
+                "",
+            )
+            if not key or key not in parts:
+                raise PermissionError(f"upstream path {path!r} is not among this block's declared inputs")
+            toolset.require_upstream(key)
+            return f"upstream:{block_id}", json.dumps(dict(parts[key]), ensure_ascii=False)
+        workspace = getattr(toolset, "workspace", None)
+        if workspace is not None:
+            try:
+                window = workspace.read(path, offset=0, limit=MAX_LIMIT)
+                text = "\n".join(str(line.get("text", "")) for line in window.get("lines", []))  # blame: fail-closed — 缺行按空串/空列表读，不猜
+                return f"file:{path}", text
+            except WorkspaceError:
+                pass
+        if toolset.sources is not None:
+            try:
+                resolved, text = _authorized_text(path)
+                return f"source:{resolved}", text
+            except (PermissionError, KeyError, ValueError, OSError):
+                pass
+        raise PermissionError(f"path {path!r} is not readable by block {toolset.subtask!r}")
+
+    def read_any(args: Mapping[str, Any]) -> str:
+        path = str(args.get("path", ""))  # blame: fail-closed — 缺 path 即空串 ⇒ 具名拒
+        offset = args.get("offset", 0)  # blame: fail-closed — 缺 offset 即从头
+        limit = args.get("limit", DEFAULT_LIMIT)  # blame: fail-closed — 缺 limit 即一页
+        workspace = getattr(toolset, "workspace", None)
+        wants_file = not path.startswith("@")
+        if workspace is not None and wants_file:
+            try:
+                window = dict(workspace.read(path, offset=offset, limit=limit))
+                return payload({"identity": f"file:{path}", **window})
+            except WorkspaceError:
+                pass
+        identity, text = _identity_text(path)
+        window = dict(line_window(text, offset=offset, limit=limit))
+        return payload({"identity": identity, **window})
+
+    def grep_any(args: Mapping[str, Any]) -> str:
+        pattern = args.get("pattern", "")  # blame: fail-closed — 缺 pattern 即空串 ⇒ 具名拒
+        if not isinstance(pattern, str):
+            raise TextArgumentError(f"pattern must be a string, got {type(pattern).__name__}")
+        context = args.get("context", 0)  # blame: fail-closed — 缺 context 即不展开
+        limit = args.get("limit", DEFAULT_LIMIT)
+        path = str(args.get("path") or "")
+        if path:
+            identity, text = _identity_text(path)
+            found = dict(search_lines(text, pattern, context=context, limit=limit))
+            for match in found.get("matches", []):  # blame: fail-closed — 缺命中即空列表
+                match["path"] = identity
+            return payload({"identity": identity, **found})
+        # no path: search every authorized source and merge bounded hits
+        if toolset.sources is None:
+            raise PermissionError(f"subtask {toolset.subtask!r} has no authorized sources to grep")
+        merged: list[dict[str, Any]] = []
+        total = 0
+        for ref in toolset.sources.refs():
+            _resolved, text = _authorized_text(str(ref))
+            found = dict(search_lines(text, pattern, context=context, limit=limit))
+            total += int(found.get("total_matches") or 0)
+            for match in found.get("matches", []):  # blame: fail-closed — 缺命中即空列表
+                merged.append({"path": f"source:{ref}", **match})
+        return payload(
+            {
+                "identity": "sources",
+                "pattern": pattern,
+                "total_matches": total,
+                "matches": merged[: int(limit) if str(limit).isdigit() else len(merged)],
+                "remaining": max(0, total - len(merged)),
+            }
+        )
+
     def files_write(args: Mapping[str, Any]) -> str:
         return payload(
             dict(
@@ -741,6 +824,8 @@ def build_registry(
         "check.local": (check_local, "read", ()),
         "check.provenance": (check_provenance, "read", ()),
         "check.assemble_dryrun": (assemble_dryrun, "read", ()),
+        "read": (read_any, "read", ("path",)),
+        "grep": (grep_any, "read", ()),
         "sources.snapshot": (snapshot, "read", ("ref",)),
         "sources.read": (source_read, "read", ("ref",)),
         "sources.grep": (source_grep, "read", ("ref",)),

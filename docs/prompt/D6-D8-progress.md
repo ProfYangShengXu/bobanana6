@@ -11,3 +11,13 @@
 - full: 1837 passed
 - notes: `constraints.checklist[]` (rule/example/counter); missing example => ContractParseError;
   empty checklist => no `<constraints>` bytes.
+
+## D8a — read / grep（身份解析地基）
+- commit: (filled at commit time)
+- files: core/ports.py, services/registry.py, tests/test_d8a_read_grep.py
+- red: 3 failed (missing read/grep handlers)
+- green: 6 passed
+- reverse: remove `read` from menu => alias/menu test red
+- full: 1843 passed
+- notes: identity file:<path>/source:<ref>/upstream:<id>; read window + next_offset;
+  grep path:line + context + remaining; old names dispatch unchanged.
