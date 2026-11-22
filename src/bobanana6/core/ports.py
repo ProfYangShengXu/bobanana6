@@ -388,6 +388,30 @@ _TOOL_DESCRIPTIONS: dict[str, str] = {
         "输入：path；可选 offset（1 起）/limit。"
         "何时不用：整份大文件不要硬读 —— 用 grep 先定位，再 read 窗口。"
     ),
+    "write": (
+        "何时用：建/覆盖/续写本块写区里的文件。原子校验：path 在写区、大小不过限才落盘。"
+        "输入：path/content，可选 append=true 续写。回执给 sha256 + bytes，不回显正文。"
+    ),
+    "edit": (
+        "何时用：改已有文件里的几行，别整份重写。每条 oldText 必须唯一且互不重叠。"
+        "输入：path，edits=[{oldText,newText}]。全过才写；回执带 sha256。"
+    ),
+    "run": (
+        "何时用：跑命令（脚本、测试）。cwd 在工作区内；完整输出落盘，只回末尾。"
+        "输入：command，可选 timeout/background/expect（expect=证明它跑对的标记）。"
+    ),
+    "check": (
+        "何时用：交卷前自查。输入：可选 level=local|provenance|dryrun（默认 local）。"
+        "它只说这一块现在没被拒，不等于你做对了。"
+    ),
+    "describe": (
+        "何时用：确认我是谁 / 输入是什么 / 交付物是什么 / 写区在哪。"
+        "输入：可选 what=subtask|contract|inputs；默认 subtask。"
+    ),
+    "semantics": (
+        "何时用：查术语口径（概念/单位/定义），别猜。输入：term；field:<名> 查映射，"
+        "check:<用法> 查一致性。"
+    ),
     "grep": (
         "何时用：按内容找位置，比整份读省上下文。pattern 是正则。"
         "输入：pattern；可选 path（限定范围）、context（上下文行数）、limit。"
@@ -571,6 +595,20 @@ _BASE_TOOL_SPECS: tuple[ToolSpec, ...] = (
         group="io",
         description=_TOOL_DESCRIPTIONS["read"],
     ),
+    ToolSpec("write", ("path", "content"), "sha256 + bytes", optional=("append",),
+             group="io", description=_TOOL_DESCRIPTIONS["write"]),
+    ToolSpec("edit", ("path", "edits"), "sha256 + changed line numbers", group="io",
+             description=_TOOL_DESCRIPTIONS["edit"],
+             param_schemas={"edits": {"type": "array", "items": {"type": "object"}}}),
+    ToolSpec("run", ("command",), "exit_code + tail + full_output_path",
+             optional=("timeout", "background", "expect"), group="io",
+             description=_TOOL_DESCRIPTIONS["run"]),
+    ToolSpec("check", (), "findings + total", optional=("level",), group="io",
+             description=_TOOL_DESCRIPTIONS["check"]),
+    ToolSpec("describe", (), "who/inputs/deliverable/write-region", optional=("what",),
+             group="io", description=_TOOL_DESCRIPTIONS["describe"]),
+    ToolSpec("semantics", ("term",), "concept/unit/definition or mapped field",
+             group="io", description=_TOOL_DESCRIPTIONS["semantics"]),
     ToolSpec(
         "grep",
         ("pattern",),
@@ -795,6 +833,13 @@ class ToolSet:
         ):
             return False
         if name.startswith("traces.") and self.traces is None:
+            return False
+        # ★ D8b：写/执行类新入口要工作区；check 要有交付物；semantics 要有语义声明。
+        if name in ("write", "edit", "run") and self.workspace is None:
+            return False
+        if name == "check" and not self.has_deliverable:
+            return False
+        if name == "semantics" and not self.semantics_declared:
             return False
         # ★ D8a：read/grep 需要一个可读通道（来源 / 工作区 / 上游 / traces）。
         if name in ("read", "grep") and not (

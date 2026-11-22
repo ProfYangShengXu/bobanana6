@@ -80,6 +80,12 @@ Handler = Callable[[Mapping[str, Any]], str]
 TOOL_NAMES: tuple[str, ...] = (
     "read",
     "grep",
+    "write",
+    "edit",
+    "run",
+    "check",
+    "describe",
+    "semantics",
     "semantics.lookup",
     "semantics.map",
     "semantics.check",
@@ -809,6 +815,34 @@ def build_registry(
         seq = str(args.get("seq", ""))  # blame: fail-closed — 缺 seq 即空串 ⇒ 具名拒，不静默取整块
         return payload(dict(_traces().read(block_id, seq)))
 
+    def check_any(args: Mapping[str, Any]) -> str:
+        level = str(args.get("level") or "local")
+        if level == "local":
+            return payload(toolset.check.local())
+        if level == "provenance":
+            return payload(toolset.check.provenance())
+        if level == "dryrun":
+            return payload(toolset.check.assemble_dryrun())
+        raise TextArgumentError(f"level must be one of ['local', 'provenance', 'dryrun'], got {level!r}")
+
+    def describe_any(args: Mapping[str, Any]) -> str:
+        what = str(args.get("what") or "subtask")
+        if what == "subtask":
+            return mysubtask(args)
+        if what == "contract":
+            return contract(args)
+        if what == "inputs":
+            return upstream_all(args)
+        raise TextArgumentError(f"what must be one of ['subtask', 'contract', 'inputs'], got {what!r}")
+
+    def semantics_any(args: Mapping[str, Any]) -> str:
+        term = str(args.get("term", ""))
+        if term.startswith("field:"):
+            return map_field({"field": term.split(":", 1)[1]})
+        if term.startswith("check:"):
+            return check_usage({"usage": term.split(":", 1)[1]})
+        return lookup({"term": term})
+
     #: name -> (handler, effect, target arguments).
     #: ★ The **effect** is declared here, once, by the tool itself -- a write is
     #: a barrier for call-level concurrency (``agentloop/tools.plan_tool_segments``),
@@ -825,6 +859,12 @@ def build_registry(
         "check.provenance": (check_provenance, "read", ()),
         "check.assemble_dryrun": (assemble_dryrun, "read", ()),
         "read": (read_any, "read", ("path",)),
+        "write": (files_write, "write", ("path",)),
+        "edit": (files_patch, "write", ("path",)),
+        "run": (shell_run, "write", ()),
+        "check": (check_any, "read", ()),
+        "describe": (describe_any, "read", ()),
+        "semantics": (semantics_any, "read", ()),
         "grep": (grep_any, "read", ()),
         "sources.snapshot": (snapshot, "read", ("ref",)),
         "sources.read": (source_read, "read", ("ref",)),

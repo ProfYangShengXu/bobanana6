@@ -21,3 +21,13 @@
 - full: 1843 passed
 - notes: identity file:<path>/source:<ref>/upstream:<id>; read window + next_offset;
   grep path:line + context + remaining; old names dispatch unchanged.
+
+## D8b — write / edit / run / check / describe / semantics
+- commit: (filled at commit time)
+- files: core/ports.py, services/registry.py, tests/test_d8b_six_entries.py
+- red: 3 failed (missing entries/dispatch)
+- green: 5 passed
+- reverse: remove `write` from menu => menu test red
+- full: 1848 passed
+- notes: check(level=local|provenance|dryrun), describe(what=subtask|contract|inputs),
+  semantics(term / field:<x> / check:<usage>); old names still dispatch.
