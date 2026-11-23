@@ -40,15 +40,14 @@ def test_the_read_tools_state_the_real_limit_and_the_authorized_refs(tmp_path: P
     toolset, _registry = _full_toolset(tmp_path)
     descriptions = _descriptions(toolset)
 
-    for name in ("sources.read", "files.read"):
-        assert f"最多 {MAX_LIMIT} 行" in descriptions[name], (name, descriptions[name])
-        assert f"默认 {DEFAULT_LIMIT} 行" in descriptions[name], (name, descriptions[name])
+    # D8c: 一个 read / grep 入口同时覆盖来源与文件，上限与授权清单都要照写
+    assert f"最多 {MAX_LIMIT} 行" in descriptions["read"], descriptions["read"]
+    assert f"默认 {DEFAULT_LIMIT} 行" in descriptions["read"], descriptions["read"]
     # context 也被同一个上限卡（textops.py:157），描述不能漏
-    assert f"context 最多 {MAX_LIMIT} 行" in descriptions["sources.grep"]
-    # 授权来源的实际清单：ref 只能取这些
-    assert "src-1" in descriptions["sources.read"]
-    assert "src-1" in descriptions["sources.grep"]
-    assert "src-1" in descriptions["sources.snapshot"]
+    assert f"context 最多 {MAX_LIMIT} 行" in descriptions["grep"]
+    # 授权来源的实际清单：read/grep 只能取这些
+    assert "src-1" in descriptions["read"]
+    assert "src-1" in descriptions["grep"]
 
 
 def test_the_write_tools_state_the_real_region_and_the_bytes_cap(tmp_path: Path) -> None:
@@ -57,13 +56,13 @@ def test_the_write_tools_state_the_real_region_and_the_bytes_cap(tmp_path: Path)
     toolset.workspace.write("out.csv", "x\n")  # type: ignore[union-attr]
     descriptions = _descriptions(toolset)
 
-    for name in ("files.write", "files.read", "files.patch"):
+    for name in ("write", "read", "edit"):
         assert "out.csv" in descriptions[name], (name, descriptions[name])
-    assert "you_may_write" in descriptions["files.write"]
-    assert "200000 字节" in descriptions["files.write"]
-    assert "200000 字节" in descriptions["files.patch"]
+    assert "you_may_write" in descriptions["write"]
+    assert "200000 字节" in descriptions["write"]
+    assert "200000 字节" in descriptions["edit"]
     # 没有冻结路径时不许声称有一条 never_write（描述要照执行语义写）
-    assert "never_write=" not in descriptions["files.write"]
+    assert "never_write=" not in descriptions["write"]
 
 
 def test_an_empty_write_region_is_stated_as_no_file_scope(tmp_path: Path) -> None:
@@ -74,11 +73,11 @@ def test_an_empty_write_region_is_stated_as_no_file_scope(tmp_path: Path) -> Non
         workspace=BoundWorkspace(root=tmp_path / "empty", write_region=(), frozen_paths=()),
         advertise_empty_write=True,
     )
-    description = _descriptions(blocked)["files.write"]
+    description = _descriptions(blocked)["write"]
     assert "没有文件写区" in description
     assert "you_may_write=[]" not in description
     # default (no switch): the tool is not in the menu at all
-    assert "files.write" not in _descriptions(
+    assert "write" not in _descriptions(
         replace(blocked, advertise_empty_write=False)
     )
 

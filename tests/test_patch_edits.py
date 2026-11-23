@@ -381,9 +381,10 @@ def test_the_advertised_schema_shapes_edits_as_an_array(tmp_path: Path) -> None:
     # ★ 按需层：`files.patch` 在本块**写过至少一个文件**之后才进菜单（工具面收束）。
     tools.workspace.write("out.csv", "x\n")  # type: ignore[attr-defined]
     entries = {entry["function"]["name"]: entry["function"] for entry in _tool_schemas(tools)}
-    entry = entries["files.patch"]
+    entry = entries["edit"]
     parameters = entry["parameters"]
-    assert parameters["required"] == ["path"]
+    # D8c: `edit` 是新入口，edits 与 path 一起必填（files.patch 当年把 edits 设为可选）
+    assert parameters["required"] == ["path", "edits"]
     assert parameters["properties"]["edits"]["type"] == "array"
     item = parameters["properties"]["edits"]["items"]
     assert item["required"] == ["oldText", "newText"]

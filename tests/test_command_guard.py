@@ -22,6 +22,7 @@ Rationale in the report; the measured problem scripts were 3k-11k chars.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 import sys
 from pathlib import Path
 
@@ -206,10 +207,12 @@ def _names(tools) -> set[str]:  # type: ignore[no-untyped-def]
 
 def test_files_patch_is_on_the_menu_after_a_real_files_write(tmp_path: Path) -> None:
     tools, registry = _full_toolset(tmp_path)
-    assert "files.patch" not in _names(tools)
+    short = replace(tools, tool_menu="short")
+    legacy = replace(tools, tool_menu="legacy")
+    assert "edit" not in _names(short) and "files.patch" not in _names(legacy)
     result = _call(registry, "files.write", {"path": "out.csv", "content": "obligor\nA-1\n"})
     assert result.ok is True, result.content
-    assert "files.patch" in _names(tools)
+    assert "edit" in _names(short) and "files.patch" in _names(legacy)
 
 
 def test_a_file_created_by_shell_redirection_does_not_open_the_patch_gate(tmp_path: Path) -> None:
@@ -231,7 +234,8 @@ def test_a_file_created_by_shell_redirection_does_not_open_the_patch_gate(tmp_pa
 # --------------------------------------------------------------------------- #
 
 
-def test_the_real_system_prompt_carries_the_script_rule(tmp_path: Path) -> None:
+def test_the_real_system_prompt_carries_the_script_rule(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BB6_TOOL_MENU", "short")
     task = _task(tmp_path, name="prompt-rule")
     systems: list[str] = []
     menus: list[list[dict]] = []
@@ -255,14 +259,15 @@ def test_the_real_system_prompt_carries_the_script_rule(tmp_path: Path) -> None:
     run_task(task, client=_Client(), env={}, workspace=True)
     system = systems[0]
     # 新规矩在里面
-    assert "脚本要落成文件，改动用 `files.patch`" in system
-    assert "files.patch" in system
+    assert "脚本要落成文件，改动用 `edit`" in system
+    assert "`edit`" in system
     assert "不要在命令里内联一大段代码" in system
     # 三处旧措辞（把 shell.run 摆在推荐位、零处提 files.patch）都不在了
     assert "你有 `shell.run` / `files.write`" not in system
     assert "用 `shell.run` 让程序算" not in system
     # shell.run 的工具描述也不再"鼓励内联"
-    tool = next(entry for entry in menus[0] if entry["function"]["name"] == "shell.run")
+    tool = next(entry for entry in menus[0] if entry["function"]["name"] == "run")
     description = tool["function"]["description"]
-    assert "files.patch" in description
-    assert "不要" in description
+    # 不再鼓励内联：描述里不出现「内联」，也不再点名旧入口
+    assert "内联" not in description
+    assert "files.patch" not in description

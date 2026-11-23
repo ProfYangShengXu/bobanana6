@@ -28,6 +28,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -45,6 +46,20 @@ from tests.test_convert_three import _task
 _READBACK = "写在文件里的，要回读确认"
 _COMPUTE_WRITE = "要算的写成脚本，要写的直接写"
 _LONG_APPEND = "产物长就分几次写"
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _short_menu():  # type: ignore[no-untyped-def]
+    """本文件钉的是短菜单口径的提示（D8c）：显式设环境，批三切默认后也稳定。"""
+    old = os.environ.get("BB6_TOOL_MENU")
+    os.environ["BB6_TOOL_MENU"] = "short"
+    try:
+        yield
+    finally:
+        if old is None:
+            os.environ.pop("BB6_TOOL_MENU", None)
+        else:
+            os.environ["BB6_TOOL_MENU"] = old
 
 
 # --------------------------------------------------------------------------- #
@@ -98,11 +113,11 @@ def _strand_checks(prompt: str) -> dict[str, bool]:
     compute_write = _section(prompt, _COMPUTE_WRITE)
     long_append = _section(prompt, _LONG_APPEND)
     return {
-        # ① 回读那节点名 files.read，并划清与 sources.read 的边界
-        "readback-names-files.read": (
-            "`files.read`" in readback
+        # ① 回读那节点名 read，并说清它读的是自己有权写的文件、身份按 path 解析
+        "readback-names-read": (
+            "`read`" in readback
             and "有权写的那些文件" in readback
-            and "`sources.read`" in readback
+            and "按 path 解析身份" in readback
         ),
         # ② 要算的 / 要写的分开，且明说文字不能用脚本生成
         "compute-vs-write": (
@@ -115,8 +130,8 @@ def _strand_checks(prompt: str) -> dict[str, bool]:
         # ③ 长产物分次 append + 带 offset 回读最后一段、别靠记忆接
         "long-append": (
             "`append=true`" in long_append
-            and "第 1 次 `files.write`" in long_append
-            and "`files.read`" in long_append
+            and "第 1 次 `write`" in long_append
+            and "`read`" in long_append
             and "`offset`" in long_append
             and "别靠记忆接" in long_append
         ),
@@ -134,10 +149,13 @@ def test_the_edited_guidance_is_delivered_in_the_system_message(real_prompt: str
     assert "## 数字必须真的算过" in real_prompt
 
 
-def test_the_readback_rule_names_files_read(real_prompt: str) -> None:
-    """① 回读那节点名 `files.read`，且说清它读的是自己有权写的文件。"""
-    checks = _strand_checks(real_prompt)
-    assert checks["readback-names-files.read"] is True, checks
+def test_the_readback_rule_names_read(real_prompt: str) -> None:
+    """① 回读那节点名 `read`，说清它读的是自己有权写的文件；旧的两入口名不再出现。"""
+    section = _section(real_prompt, _READBACK)
+    assert "`read`" in section
+    assert "有权写的那些文件" in section
+    assert "按 path 解析身份" in section
+    assert "`files.read`" not in section and "`sources.read`" not in section
 
 
 def test_the_guidance_separates_computing_from_writing(real_prompt: str) -> None:
@@ -220,18 +238,24 @@ def _drop_section(text: str, header: str) -> str:
     return text[:start] + text[end + 1 :]
 
 
-def _strip_readback_files_read(text: str) -> str:
-    """只删「点名 `files.read`」这一条：留下小节骨架，把它换成不含该工具的写法。"""
+#: 回读条里那句「读的是哪一摊、身份怎么解析」—— 删掉它，短名渲染后该条必须红。
+_READBACK_BOUNDARY = (
+    "★ `files.read` 读的就是【你有权写的那些文件】（含你自己的产物）；"
+    "别拿 `sources.read` 去读它们（那条只认被授权的来源）。"
+)
+
+
+def _strip_readback_read(text: str) -> str:
+    """删掉回读条的身份说明（保留小节骨架），短名渲染后该条必须红。"""
     section = _section(text, _READBACK)
     assert section, "the readback section must exist for this mutation"
-    mutated = section.replace("`files.read`", "`某个读工具`")
-    assert mutated != section, "the readback section must actually name files.read"
-    return text.replace(section, mutated)
+    assert _READBACK_BOUNDARY in section, "the readback section must carry the identity sentence"
+    return text.replace(section, section.replace(_READBACK_BOUNDARY, ""))
 
 
 def _strip(text: str, strand: str) -> str:
-    if strand == "readback-names-files.read":
-        return _strip_readback_files_read(text)
+    if strand == "readback-names-read":
+        return _strip_readback_read(text)
     if strand == "compute-vs-write":
         return _drop_section(text, _COMPUTE_WRITE)
     if strand == "long-append":
@@ -240,7 +264,7 @@ def _strip(text: str, strand: str) -> str:
 
 
 #: 三条的稳定名字（与 `_strand_checks` 的键一一对应；多一条少一条在这里立刻红）。
-_STRANDS = ("readback-names-files.read", "compute-vs-write", "long-append")
+_STRANDS = ("readback-names-read", "compute-vs-write", "long-append")
 
 
 def test_the_strand_table_matches_the_checks() -> None:

@@ -208,12 +208,14 @@ def test_build_toolset_grants_snapshot_whenever_the_contract_declares_sources(
 
     declared = bound("T-0X", "source", (SourceRef(ref="src-1"),))
     assert declared.sources is not None
-    assert "sources.snapshot" in {spec.name for spec in declared.specs()}
+    # D8c: 合并入口 read 在菜单上；旧名仍可派发（servable）
+    assert "read" in {spec.name for spec in declared.specs()}
+    assert "sources.snapshot" in {spec.name for spec in declared.servable_specs()}
 
     # 契约没声明来源 ⇒ 谁都拿不到（能力跟着声明走，不跟着轴走）
     bare = bound("T-0X", "source", ())
     assert bare.sources is None
-    assert "sources.snapshot" not in {spec.name for spec in bare.specs()}
+    assert "read" not in {spec.name for spec in bare.specs()}
 
 
 def test_every_subtask_axis_can_read_its_declared_sources(tmp_path: Path) -> None:
@@ -258,7 +260,7 @@ def test_every_subtask_axis_can_read_its_declared_sources(tmp_path: Path) -> Non
             f"axis={axis!r} 是合法轴，契约也声明了来源，块却拿不到 sources —— "
             "块的素材只有两个来处（声明来源 / 上游产物），两个都没有就只能交空表"
         )
-        assert "sources.snapshot" in {spec.name for spec in toolset.specs()}, (
+        assert "read" in {spec.name for spec in toolset.specs()}, (
             f"axis={axis!r}：来源拿到了，但没有出现在工具面上"
         )
 
@@ -1652,8 +1654,8 @@ def test_the_write_and_execute_tools_are_not_advertised_without_a_workspace(tmp_
         checks=BoundChecks(block="T-01"),
     )
     names = {spec.name for spec in without.specs()}
-    assert not (names & {"files.write", "files.patch", "shell.run"})
-    assert "sources.read" in names and "sources.grep" in names
+    assert not (names & {"write", "edit", "run"})
+    assert "read" in names and "grep" in names
 
 
 def test_a_workspace_path_may_not_climb_out_of_the_workspace() -> None:

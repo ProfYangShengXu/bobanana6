@@ -68,7 +68,8 @@ def test_a_bare_schema_block_does_not_name_semantics_tools(tmp_path: Path) -> No
         assert "semantics.map" not in system, block
 
 
-def test_a_declared_semantics_block_still_names_them(tmp_path: Path) -> None:
+def test_a_declared_semantics_block_still_names_them(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    monkeypatch.setenv("BB6_TOOL_MENU", "short")
     """反例：声明了 semantics 的契约若渲染不出那一段 ⇒ 红（不许一刀切删段）。"""
     task = _task(tmp_path, name="declared-menu")
     text = (task / "task.yaml").read_text(encoding="utf-8")
@@ -81,8 +82,8 @@ def test_a_declared_semantics_block_still_names_them(tmp_path: Path) -> None:
     systems = _capture_with_task(task)
     assert systems
     write_system = systems.get("T-01", "")
-    assert "semantics.lookup" in write_system, write_system[:500]
-    assert "check.local" in write_system, write_system[:500]
+    assert "→ `semantics`" in write_system, write_system[:500]
+    assert "`check` 是辅助" in write_system, write_system[:500]
 
 
 def test_the_renderer_drops_only_the_missing_family() -> None:

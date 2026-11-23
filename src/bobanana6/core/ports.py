@@ -395,6 +395,7 @@ _TOOL_DESCRIPTIONS: dict[str, str] = {
     "edit": (
         "何时用：改已有文件里的几行，别整份重写。每条 oldText 必须唯一且互不重叠。"
         "输入：path，edits=[{oldText,newText}]。全过才写；回执带 sha256。"
+        "何时不用：新建文件用 write；改动超过文件一半时整份 write 更省，别硬拆成几十条 edit。"
     ),
     "run": (
         "何时用：跑命令（脚本、测试）。cwd 在工作区内；完整输出落盘，只回末尾。"
@@ -599,7 +600,19 @@ _BASE_TOOL_SPECS: tuple[ToolSpec, ...] = (
              group="io", description=_TOOL_DESCRIPTIONS["write"]),
     ToolSpec("edit", ("path", "edits"), "sha256 + changed line numbers", group="io",
              description=_TOOL_DESCRIPTIONS["edit"],
-             param_schemas={"edits": {"type": "array", "items": {"type": "object"}}}),
+             param_schemas={
+                 "edits": {
+                     "type": "array",
+                     "items": {
+                         "type": "object",
+                         "properties": {
+                             "oldText": {"type": "string", "description": "要被替换的精确原文"},
+                             "newText": {"type": "string", "description": "替换成什么（空串 = 删掉）"},
+                         },
+                         "required": ["oldText", "newText"],
+                     },
+                 }
+             }),
     ToolSpec("run", ("command",), "exit_code + tail + full_output_path",
              optional=("timeout", "background", "expect"), group="io",
              description=_TOOL_DESCRIPTIONS["run"]),
@@ -741,6 +754,11 @@ _BASE_TOOL_SPECS: tuple[ToolSpec, ...] = (
 )
 
 
+#: ★ D8c：短菜单的 8 个动词入口（一个动作一个入口）。
+_SHORT_MENU_NAMES: frozenset[str] = frozenset(
+    {"read", "grep", "write", "edit", "run", "check", "describe", "semantics"}
+)
+
 
 @dataclass(frozen=True)
 class ToolSet:
@@ -784,6 +802,11 @@ class ToolSet:
     #: ``True`` = `BB6_ADVERTISE_WRITE_WITHOUT_REGION=1` 的旧行为：照旧广告，
     #: 由描述说明"没有写区"，让调用撞出错误。
     advertise_empty_write: bool = False  # blame: fail-closed — 省略即隐藏，方向保守
+    #: ★ D8c：菜单口径。``"short"`` = 只广告 8 个动词入口；``"legacy"`` = 旧菜单。
+    #: 旧名字**仍可派发**（`servable_specs` 保留全量），只是不出现菜单里。
+    #: 开关由装配点从 `BB6_TOOL_MENU` 读入 —— core 不读环境，保持确定性。
+    tool_menu: str = "legacy"  # blame: fail-closed — 省略即旧菜单，与 D8b 行为逐字一致
+
     def __post_init__(self) -> None:
         if self.subtask == "":
             raise ValueError("ToolSet.subtask must not be empty")
@@ -837,6 +860,19 @@ class ToolSet:
         # ★ D8b：写/执行类新入口要工作区；check 要有交付物；semantics 要有语义声明。
         if name in ("write", "edit", "run") and self.workspace is None:
             return False
+        # ★ D8c 门镜像：空写区 = 本块没有文件写权限。`write`/`edit` 与 `files.*` 同门；
+        #   `read`/`grep` 只在**没有别的可读通道**时才一起隐藏（来源 / 上游 / traces 仍可读）。
+        empty_region = (
+            self.workspace is not None
+            and not getattr(self.workspace, "write_region", ())
+            and not self.advertise_empty_write
+        )
+        if name in ("write", "edit") and empty_region:
+            return False
+        if name in ("read", "grep") and empty_region and not (
+            self.sources is not None or self.traces is not None or self.allowed_inputs
+        ):
+            return False
         if name == "check" and not self.has_deliverable:
             return False
         if name == "semantics" and not self.semantics_declared:
@@ -858,9 +894,13 @@ class ToolSet:
             return False
         if name.startswith("check.") and not self.has_deliverable:
             return False
-        # ★ 唯一的**轮内会变**的门：本块写过文件之后 `files.patch` 才亮出来。
+        # ★ 唯一的**轮内会变**的门：本块写过文件之后 `files.patch` / `edit` 才亮出来。
         #   `dynamic=False`（注册表那一遍）忽略它 —— 否则菜单后出现的工具派发不到。
-        return not (dynamic and name == "files.patch" and not self._wrote_a_file())
+        return not (
+            dynamic
+            and name in ("files.patch", "edit")
+            and not self._wrote_a_file()
+        )
 
     def specs(self) -> tuple[ToolSpec, ...]:
         """**这一轮**广告给模型的工具面（核心层 + 满足条件的按需层）。
@@ -868,7 +908,7 @@ class ToolSet:
         A capability the block does not hold is not advertised: no ``sources``
         means no read tools, no ``workspace`` means no write/execute tools.
         """
-        return tuple(spec for spec in _BASE_TOOL_SPECS if self._advertises(spec.name, dynamic=True))
+        return tuple(spec for spec in _BASE_TOOL_SPECS if self._advertises(spec.name, dynamic=True) and (self.tool_menu != "short" or spec.name in _SHORT_MENU_NAMES))
 
     def servable_specs(self) -> tuple[ToolSpec, ...]:
         """★ 注册表必须能**派发**的全部工具 —— `specs()` 的**超集**。

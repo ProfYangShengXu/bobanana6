@@ -268,5 +268,7 @@ def test_the_existing_write_and_source_read_arms_are_unchanged(tmp_path: Path) -
     # ★ 新增的工具在菜单/基表/注册面三处一致，且 registration 里 effect 是 read。
     assert "files.read" in TOOL_NAMES
     assert "files.read" in {spec.name for spec in _BASE_TOOL_SPECS}
-    assert "files.read" in {spec.name for spec in _tools.specs()}
+    # D8c: 菜单用 read；旧名仍是可派发别名
+    assert "read" in {spec.name for spec in _tools.specs()}
+    assert "files.read" in {spec.name for spec in _tools.servable_specs()}
     assert registry.effect("files.read") == "read"

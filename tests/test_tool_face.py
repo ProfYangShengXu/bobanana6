@@ -38,7 +38,7 @@ from tests.fakes import toolset_for
 from tests.test_convert_three import _block_of, _task, _tool_call
 from tests.test_services import _full_toolset
 
-CORE = ("shell.run", "files.write", "task.mysubtask", "task.contract")
+CORE = ("run", "write", "describe")
 SEMANTICS = {"semantics.lookup", "semantics.map", "semantics.check"}
 CHECKS = {"check.local", "check.provenance", "check.assemble_dryrun"}
 
@@ -194,15 +194,17 @@ def test_the_opening_menu_of_a_real_run_is_the_tightened_one(tmp_path: Path) -> 
     assert menus, "no block was ever asked"
     opened = set(menus["T-01"][0])
     assert set(CORE) <= opened, sorted(opened)
-    assert "files.patch" not in opened  # 开局：还没写过
-    assert _has(opened, "semantics.") == set()  # 裸类型契约
-    assert _has(opened, "check.") == CHECKS  # 本块有交付物
-    assert _has(opened, "code.") == set()  # ★ 本轮把 `code.*` 删了（能力交给 shell.run）
+    assert "edit" not in opened  # 开局：还没写过（与 files.patch 同门）
+    assert "files.patch" not in opened
+    assert not (opened & {"semantics", "semantics.lookup"})  # 裸类型契约
+    assert "check" in opened  # 本块有交付物
+    assert _has(opened, "check.") <= CHECKS
+    assert _has(opened, "code.") == set()  # ★ 本轮把 `code.*` 删了（能力交给 run）
     assert "traces.read" not in opened  # 按需：不是每个块都有轨迹可读
 
-    # ★ 写过之后同一块里 `files.patch` 出现（收束不是"一次性削掉"）
+    # ★ 写过之后同一块里 `edit` 出现（收束不是"一次性削掉"）
     if len(menus["T-01"]) >= 3:
-        assert "files.patch" in set(menus["T-01"][-1]), menus["T-01"]
+        assert "edit" in set(menus["T-01"][-1]), menus["T-01"]
 
 
 def test_the_advertised_menu_can_grow_within_a_block(tmp_path: Path) -> None:

@@ -57,5 +57,9 @@ def test_semantics_lookup_and_field(tmp_path: Path) -> None:
 def test_the_six_entries_are_in_the_menu_with_the_old_ones(tmp_path: Path) -> None:
     tools, registry = _full_toolset(tmp_path)
     names = {spec.name for spec in tools.specs()}
-    assert {"write", "edit", "run", "check", "describe"} <= names
+    # D8c 门镜像：`edit` 与 `files.patch` 同门 —— 本块写过文件之后才亮出来。
+    assert {"write", "run", "check", "describe"} <= names
+    assert "edit" not in names
+    tools.workspace.write("out.csv", "x\n")
+    assert "edit" in {spec.name for spec in tools.specs()}
     assert {"files.write", "files.patch", "shell.run", "check.local"} <= set(registry.names())

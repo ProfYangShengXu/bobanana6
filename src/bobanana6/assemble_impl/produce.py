@@ -331,9 +331,105 @@ _BIG_TABLE_BULLET = (
 )
 
 
+#: ★ D8c：短菜单的 8 个动词入口只带动作，不带族名 —— 用**显式**表映回提示段要用的族。
+#: `read` / `grep` 是唯一有歧义的（同一个入口能读来源 / 文件 / 上游 / traces），
+#: 所以它们的族名**从本块真正持有的能力现算**，而不是一律算 sources。
+_VERB_FAMILIES: dict[str, str] = {
+    "write": "files",
+    "edit": "files",
+    "run": "shell",
+    "check": "check",
+    "describe": "task",
+    "semantics": "semantics",
+}
+
+
+def _read_family(toolset: ToolSet) -> str:
+    """`read` / `grep` 这一轮实际服务的那一族（拿不到就按保守的 sources）。"""
+    if getattr(toolset, "sources", None) is not None:
+        return "sources"
+    if getattr(toolset, "traces", None) is not None:
+        return "traces"
+    if getattr(toolset, "allowed_inputs", ()):
+        return "task"
+    if getattr(toolset, "workspace", None) is not None:
+        return "files"
+    return "sources"
+
+
 def tool_families(toolset: ToolSet) -> set[str]:
-    """本块**这一轮**真正广告出来的工具族（``semantics`` / ``check`` / ``sources`` …）。"""
-    return {str(getattr(spec, "name", "")).split(".", 1)[0] for spec in toolset.specs() if getattr(spec, "name", "")}
+    """本块**这一轮**菜单真正广告出来的工具族（``semantics`` / ``check`` / ``sources`` …）。
+
+    ★ D8c：短菜单里工具名只有动词（``read`` / ``write`` …），前缀不再携带族名。
+    这里用 `_VERB_FAMILIES` 的**显式**映射，而不是猜前缀；`read` / `grep` 按能力定族。
+    旧名（``files.write`` …）仍走前缀，所以同一份能力在 short / legacy 下得到同一组族。
+    """
+    families: set[str] = set()
+    for spec in toolset.specs():
+        name = str(getattr(spec, "name", ""))
+        if not name:
+            continue
+        if name in ("read", "grep"):
+            families.add(_read_family(toolset))
+        else:
+            families.add(_VERB_FAMILIES.get(name) or name.split(".", 1)[0])
+    return families
+
+
+#: ★ D8c：短菜单下提示词必须说短名 —— D4 的判据是「提示词点名的工具 ⊆ 菜单」，
+#: 旧名（``files.write`` …）已不在菜单里，继续渲染只会让每一块在启动断言处被拒。
+#: 长名先于短名（``task.upstream_all`` 在 ``task.upstream`` 之前），否则会截断。
+_SHORT_NAME_REWRITES: tuple[tuple[str, str], ...] = (
+    ("check.assemble_dryrun", "check"),
+    ("check.provenance", "check"),
+    ("check.local", "check"),
+    ("semantics.lookup", "semantics"),
+    ("semantics.map", "semantics"),
+    ("semantics.check", "check"),
+    ("task.upstream_all", 'describe(what="inputs")'),
+    ("task.upstream", "read"),
+    ("task.mysubtask", "describe"),
+    ("task.contract", 'describe(what="contract")'),
+    ("sources.snapshot", "read"),
+    ("sources.read", "read"),
+    ("sources.grep", "grep"),
+    ("traces.search", "grep"),
+    ("traces.read", "read"),
+    ("files.write", "write"),
+    ("files.patch", "edit"),
+    ("files.read", "read"),
+    ("shell.run", "run"),
+    ("sources.*", "read"),
+    ("files.*", "write"),
+)
+
+#: 「回读确认」那段在短菜单下要**整句重写**：旧文本靠 ``sources.read`` 与
+#: ``files.read`` 两个入口区分权限，合并成一个 ``read`` 之后那句括注就不成立了。
+_OLD_WRITE_BACK = (
+    "用 `files.write` / `shell.run` 写出来的东西，用 `files.read` 回读一次，"
+    "确认它真的在磁盘上。\n"
+    "★ `files.read` 读的就是【你有权写的那些文件】（含你自己的产物）；"
+    "别拿 `sources.read` 去读它们（那条只认被授权的来源）。\n"
+)
+_SHORT_WRITE_BACK = (
+    "用 `write` / `run` 写出来的东西，用 `read` 回读一次，"
+    "确认它真的在磁盘上。\n"
+    "★ `read` 读的就是【你有权写的那些文件】（含你自己的产物）；"
+    "它按 path 解析身份 —— 来源与产物走同一个入口，别把两者当成两套权限。\n"
+)
+
+
+def render_tool_names(text: str, *, short: bool) -> str:
+    """★ D8c：短菜单模式下把提示词里的旧工具名换成 8 个动词入口。
+
+    ``short=False`` 时逐字返回（旧菜单行为一个字节都不变）。
+    """
+    if not short:
+        return text
+    text = text.replace(_OLD_WRITE_BACK, _SHORT_WRITE_BACK)
+    for old, new in _SHORT_NAME_REWRITES:
+        text = text.replace(old, new)
+    return text
 
 
 _UPSTREAM_ALL_EXAMPLE = (
@@ -580,27 +676,29 @@ def _actual_scope_note(toolset: ToolSet, name: str) -> str:
     只写数值上限，不编一个不存在的范围。
     """
     notes: list[str] = []
-    if name in ("sources.read", "sources.grep", "files.read"):
+    # ★ D8c：短名入口与旧名共用同一份「本块实际范围」注记。
+    if name in ("sources.read", "sources.grep", "files.read", "read", "grep"):
         notes.append(f"limit 最多 {MAX_LIMIT} 行、默认 {DEFAULT_LIMIT} 行（超了会被具名拒）")
-    if name == "sources.grep":
+    if name in ("sources.grep", "grep"):
         notes.append(f"context 最多 {MAX_LIMIT} 行")
-    if name.startswith("sources."):
+    if name.startswith("sources.") or name in ("read", "grep"):
         refs = getattr(getattr(toolset, "sources", None), "refs", None)
         names = list(refs()) if callable(refs) else []
         if names:
             notes.append(f"ref 只能取本块授权的这几个：{names!r}")
-    if name in ("files.write", "files.patch"):
+    if name in ("files.write", "files.patch", "write", "edit"):
         notes.append(f"单次写入最多 {MAX_WRITE_BYTES} 字节（更大的产物分段写）")
-    if name.startswith("files."):
+    if name.startswith("files.") or name in ("write", "edit", "read"):
         workspace = getattr(toolset, "workspace", None)
-        region = [str(item) for item in (getattr(workspace, "write_region", ()) or ()) if str(item)]
-        frozen = [str(item) for item in (getattr(workspace, "frozen_paths", ()) or ()) if str(item)]
-        if region:
-            notes.append(f"path 的本块实际写区 you_may_write={region!r}")
-        else:
-            notes.append("本块没有文件写区（you_may_write 为空）")
-        if frozen:
-            notes.append(f"never_write={frozen!r}（一个字节都不许改）")
+        if workspace is not None:
+            region = [str(item) for item in (getattr(workspace, "write_region", ()) or ()) if str(item)]
+            frozen = [str(item) for item in (getattr(workspace, "frozen_paths", ()) or ()) if str(item)]
+            if region:
+                notes.append(f"path 的本块实际写区 you_may_write={region!r}")
+            else:
+                notes.append("本块没有文件写区（you_may_write 为空）")
+            if frozen:
+                notes.append(f"never_write={frozen!r}（一个字节都不许改）")
     return ("★ 本块实际范围：" + "；".join(notes)) if notes else ""
 
 
@@ -2167,7 +2265,8 @@ class LoopIOImpl(LoopIO):
                 #   ⚠️ 代价如实记：`YOUR TASK` 现在排在恒定前缀之后（原来在最前）——
                 #   这是"任务在前"那条实测教训与"前缀要能缓存"之间的取舍，本轮选了后者，
                 #   并把块后缀紧贴在恒定前缀之后，让它仍然是模型读到的第一件**本块**的事。
-                "content": (
+                "content": render_tool_names(
+                    (
                     self._system_prefix(constant_entries)
                     + "\n\n<task>\nYOUR TASK:\n"
                     + (self.subtask.goal or self.subtask.output)
@@ -2203,6 +2302,8 @@ class LoopIOImpl(LoopIO):
                         families, {spec.name for spec in self.toolset.servable_specs()}
                     )
                     + "\n</engine>"
+                    ),
+                    short=self.toolset.tool_menu == "short",
                 ),
             },
             {"role": "user", "content": json.dumps(brief, ensure_ascii=False)},
