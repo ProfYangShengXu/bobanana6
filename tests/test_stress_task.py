@@ -18,15 +18,20 @@ STRESS = Path(__file__).resolve().parents[1] / "acceptance" / "stress"
 
 
 @pytest.fixture(scope="module")
-def materialised() -> Path:
-    """生成器的产出（input/ + truth/ + task.yaml + ontology.yaml）。"""
+def materialised(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """生成器的产出（input/ + truth/ + task.yaml + ontology.yaml）。
+
+    ★ 写进 tmp_path，不写回仓库：生成器用 `write_text` 产出 LF，会把这仓库里
+      CRLF 的 `acceptance/stress/{task,ontology}.yaml` 悄悄改写成 LF，把工作树弄脏。
+    """
     import importlib.util
 
     spec = importlib.util.spec_from_file_location("_stress_generate", STRESS / "generate.py")
     module = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
     spec.loader.exec_module(module)  # type: ignore[union-attr]
-    module.generate()
-    return STRESS
+    base = tmp_path_factory.mktemp("stress")
+    module.generate(root=base)
+    return base
 
 
 def test_the_five_heterogeneity_dimensions_are_really_in_the_data(materialised: Path) -> None:
@@ -61,7 +66,7 @@ def test_the_five_heterogeneity_dimensions_are_really_in_the_data(materialised: 
 
 def test_the_pressure_task_is_a_pipeline_of_blocks_with_one_source_offline(materialised: Path) -> None:
     """★ 题是通的：不拒跑、切出多块、取源失败走降级（A06）、装配与判据都在报。"""
-    run = run_task(STRESS, client=None, env={}, offline=True, concurrency=32)
+    run = run_task(materialised, client=None, env={}, offline=True, concurrency=32)
 
     assert run.refused is None, run.report.notes
     assert run.plan_shape == "pipeline"
@@ -85,7 +90,7 @@ def test_the_run_is_never_handed_the_truth(materialised: Path) -> None:
     assert all(locator.startswith("input/") for locator in locators), locators
     assert not any("truth" in locator for locator in locators), locators
 
-    run = run_task(STRESS, client=None, env={}, offline=True, concurrency=32)
+    run = run_task(materialised, client=None, env={}, offline=True, concurrency=32)
     assert run.inputs_given, "the run was handed nothing"
     assert all(path.startswith("input/") for path in run.inputs_given), run.inputs_given
     # ★ 真值确实存在（判分器那一侧），它只是没被交出去

@@ -114,3 +114,11 @@
   旧 traces.* 不再广告"，并把"入口块没有上游"新增成行为断言
   `test_an_entry_block_cannot_read_an_upstream_path`）
 - 无 skip / xfail；read-gate 判据未放宽。
+
+## D8c 批三 A/B — 默认 short + 压力题生成卫生
+- A（`db727eb`）：`BB6_TOOL_MENU` 默认 `short`；`legacy` 可回退；
+  8 条仍按 legacy 名字断言的测试迁到短名（model / tool_face / write_target）。
+- B：`tests/test_stress_task.py` 的生成器改写 `tmp_path`，不再用 `write_text`
+  把仓库里 CRLF 的 `acceptance/stress/{task,ontology}.yaml` 改成 LF。
+- 读数：默认 short **1863 passed** / `BB6_TOOL_MENU=legacy` **1863 passed**。
+- 卫生断言：跑完全量后 `git status --porcelain acceptance/stress/` 为空（已实测）。
