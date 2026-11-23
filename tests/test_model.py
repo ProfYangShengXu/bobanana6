@@ -142,8 +142,8 @@ def test_toolset_has_no_prompt_field() -> None:
 def test_toolset_specs_drop_source_tool_when_unavailable() -> None:
     without = {spec.name for spec in toolset_for("T-1").specs()}
     with_sources = {spec.name for spec in toolset_for("T-1", sources=True).specs()}
-    assert "sources.snapshot" not in without
-    assert "sources.snapshot" in with_sources
+    assert "read" not in without
+    assert "read" in with_sources
 
 
 def test_mini_fixtures_are_usable() -> None:

@@ -67,30 +67,30 @@ def test_the_core_layer_is_always_advertised(tmp_path: Path) -> None:
     )
     names = _names(toolset)
     assert set(CORE) <= names, sorted(names)
-    assert {"sources.read", "sources.grep", "sources.snapshot"} <= names
-    assert "files.patch" not in names  # 还没写过文件
-    assert _has(names, "semantics.") == set()
+    assert {"read", "grep"} <= names  # 短菜单：读来源/文件/上游共用一个入口
+    assert "edit" not in names  # 还没写过文件（与 files.patch 同门）
+    assert "semantics" not in names
 
 
 def test_a_file_written_in_turn_one_brings_files_patch_in_turn_two(tmp_path: Path) -> None:
     """★ ②b + ①：本块写过文件 ⇒ `files.patch` **下一轮就出现**（而且是现算的）。"""
     workspace = BoundWorkspace(root=tmp_path / "ws", write_region=("out.csv",), frozen_paths=())
     toolset = replace(toolset_for("T-1"), workspace=workspace, has_deliverable=True)
-    assert "files.patch" not in _names(toolset)
+    assert "edit" not in _names(toolset)
     workspace.write("out.csv", "obligor\nA-1\n")  # ← 块写了一个文件
-    assert "files.patch" in _names(toolset)
+    assert "edit" in _names(toolset)
 
 
 def test_files_patch_needs_a_workspace_and_a_prior_write(tmp_path: Path) -> None:
     """★ ②a + fail-closed：没 workspace、或 workspace 里还没写过 ⇒ **不给**。"""
     without = replace(toolset_for("T-1"), has_deliverable=True)  # workspace=None
-    assert "files.patch" not in _names(without)
+    assert "edit" not in _names(without)
     empty = replace(
         toolset_for("T-1"),
         workspace=BoundWorkspace(root=tmp_path / "ws", write_region=("out.csv",), frozen_paths=()),
         has_deliverable=True,
     )
-    assert "files.patch" not in _names(empty)
+    assert "edit" not in _names(empty)
 
 
 def test_semantics_hides_unless_the_contract_declares_something() -> None:
@@ -98,7 +98,7 @@ def test_semantics_hides_unless_the_contract_declares_something() -> None:
     bare = bare_contract()
     assert declares_semantics(bare) is False
     bare_toolset = replace(toolset_for("T-1"), semantics_declared=declares_semantics(bare))
-    assert _has(_names(bare_toolset), "semantics.") == set()
+    assert "semantics" not in _names(bare_toolset)
 
     declared = TaskContract(
         task_id="task-1",
@@ -112,13 +112,13 @@ def test_semantics_hides_unless_the_contract_declares_something() -> None:
     )
     assert declares_semantics(declared) is True
     typed = replace(toolset_for("T-1"), semantics_declared=declares_semantics(declared))
-    assert _has(_names(typed), "semantics.") == SEMANTICS
+    assert "semantics" in _names(typed)
 
 
 def test_check_hides_without_a_deliverable() -> None:
     """按需层：不产出交付物的块不该被塞一个"自查这一块过没过"。"""
-    assert _has(_names(replace(toolset_for("T-1"), has_deliverable=False)), "check.") == set()
-    assert _has(_names(replace(toolset_for("T-1"), has_deliverable=True)), "check.") == CHECKS
+    assert "check" not in _names(replace(toolset_for("T-1"), has_deliverable=False))
+    assert "check" in _names(replace(toolset_for("T-1"), has_deliverable=True))
 
 
 # --------------------------------------------------------------------------- #
@@ -132,7 +132,7 @@ def test_the_registry_serves_more_than_it_advertises(tmp_path: Path) -> None:
     否则：菜单后来出现了 `files.patch`，派发却答 "unknown tool" —— 模型照菜单调用却吃闭门羹。
     """
     tools, registry = _full_toolset(tmp_path)
-    assert "files.patch" not in _names(tools)  # 此刻**不广告**
+    assert "edit" not in _names(tools)  # 此刻**不广告**
     assert "files.patch" in registry.names()  # 但**派发得到**
     assert {spec.name for spec in tools.specs()} <= set(registry.names())
 
@@ -214,7 +214,7 @@ def test_the_advertised_menu_can_grow_within_a_block(tmp_path: Path) -> None:
     before = {entry["function"]["name"] for entry in tool_schemas(toolset)}
     workspace.write("out.csv", "x\n")
     after = {entry["function"]["name"] for entry in tool_schemas(toolset)}
-    assert "files.patch" not in before and "files.patch" in after
+    assert "edit" not in before and "edit" in after
     assert before <= after  # 只增（收束不靠"中途删"）
 
 
@@ -243,6 +243,6 @@ def test_the_advertised_menu_is_always_a_subset_of_what_the_registry_serves(tmp_
         workspace=BoundWorkspace(root=tmp_path / "ws2", write_region=("out.csv",), frozen_paths=()),
     )
     assert "files.patch" in {spec.name for spec in fresh.servable_specs()}
-    assert "files.patch" not in _names(fresh)
+    assert "edit" not in _names(fresh)
     fresh.workspace.write("out.csv", "x\n")  # type: ignore[union-attr]
-    assert "files.patch" in _names(fresh)
+    assert "edit" in _names(fresh)

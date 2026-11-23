@@ -167,18 +167,21 @@ def test_the_write_instruction_carries_no_task_domain_word() -> None:
 
 
 def test_the_named_tools_are_the_ones_this_block_really_has(tmp_path: Path) -> None:
-    """★ 指令里点名的每一个工具 / 参数都必须是本块工具面里真的有的。"""
+    """★ 指令里点名的每一个工具 / 参数都必须是本块工具面里真的有的（按短菜单渲染后）。"""
+    from bobanana6.assemble_impl import produce
+
     text = strategies._write_output_instruction(deliverable_name="artifact.md", min_chars=5000, has_parts=True)
-    assert "`files.write`" in text
-    assert "`files.read`" in text
-    assert "`append=true`" in text
+    delivered = produce.render_tool_names(text, short=True)
+    assert "`write`" in delivered and "`files.write`" not in delivered
+    assert "`read`" in delivered and "`files.read`" not in delivered
+    assert "`append=true`" in delivered
 
     workspace = BoundWorkspace(root=tmp_path / "ws", write_region=("artifact.md",), frozen_paths=())
     toolset = replace(toolset_for("T-1"), workspace=workspace, has_deliverable=True)
     schemas = {entry["function"]["name"]: entry["function"] for entry in tool_schemas(toolset)}  # type: ignore[attr-defined]
-    assert {"files.write", "files.read"} <= set(schemas), sorted(schemas)
-    assert "append" in schemas["files.write"]["parameters"]["properties"]
-    assert "offset" in schemas["files.read"]["parameters"]["properties"]
+    assert {"write", "read"} <= set(schemas), sorted(schemas)
+    assert "append" in schemas["write"]["parameters"]["properties"]
+    assert "offset" in schemas["read"]["parameters"]["properties"]
 
 
 def test_the_instruction_holds_when_no_parts_were_handed_over() -> None:

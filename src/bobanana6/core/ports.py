@@ -802,10 +802,10 @@ class ToolSet:
     #: ``True`` = `BB6_ADVERTISE_WRITE_WITHOUT_REGION=1` 的旧行为：照旧广告，
     #: 由描述说明"没有写区"，让调用撞出错误。
     advertise_empty_write: bool = False  # blame: fail-closed — 省略即隐藏，方向保守
-    #: ★ D8c：菜单口径。``"short"`` = 只广告 8 个动词入口；``"legacy"`` = 旧菜单。
+    #: ★ D8c：菜单口径。``"short"``（默认）= 只广告 8 个动词入口；``"legacy"`` = 旧菜单。
     #: 旧名字**仍可派发**（`servable_specs` 保留全量），只是不出现菜单里。
     #: 开关由装配点从 `BB6_TOOL_MENU` 读入 —— core 不读环境，保持确定性。
-    tool_menu: str = "legacy"  # blame: fail-closed — 省略即旧菜单，与 D8b 行为逐字一致
+    tool_menu: str = "short"  # blame: fail-closed — 省略即短菜单（批三默认）；legacy 走环境变量回退
 
     def __post_init__(self) -> None:
         if self.subtask == "":

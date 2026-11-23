@@ -551,7 +551,7 @@ def build_toolset(
         inherited_sources=inherited_sources,
         # ★ D2：空写区默认隐藏 files.*；这个环境开关恢复旧的“广告 + 描述说明”行为。
         advertise_empty_write=os.environ.get("BB6_ADVERTISE_WRITE_WITHOUT_REGION") == "1",
-        tool_menu=os.environ.get("BB6_TOOL_MENU", "legacy").strip().lower(),  # blame: whitelist — 部署菜单口径开关，判定层不读它
+        tool_menu=os.environ.get("BB6_TOOL_MENU", "short").strip().lower(),  # blame: whitelist — 部署菜单口径开关，判定层不读它
     )
 
 

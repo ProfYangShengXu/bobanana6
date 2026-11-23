@@ -1,7 +1,7 @@
 """D8c P0：菜单开关 / 族映射 / 短名渲染 / 门镜像。
 
-这批只切「口径」，不切默认：``BB6_TOOL_MENU`` 默认仍是 ``legacy``（批三才切 short），
-所以下面每条都显式构造 ``tool_menu="short"`` 的 ToolSet 或显式渲染短名。
+批三起 ``BB6_TOOL_MENU`` 默认是 ``short``；``legacy`` 仍可显式回退（环境变量或
+``replace(tool_menu="legacy")``）。下面每条都构造明确口径的 ToolSet，不依赖进程环境。
 """
 
 from __future__ import annotations
@@ -78,8 +78,8 @@ def test_short_menu_is_exactly_the_eight_verbs() -> None:
     }
     tools = toolset_for("T-1", sources=True)
     assert {spec.name for spec in replace(tools, tool_menu="short").specs()} <= _SHORT_MENU_NAMES
-    # legacy 仍是旧名 + 新名（本批不删旧广告）
-    assert "sources.snapshot" in {spec.name for spec in tools.specs()}
+    # legacy 仍是旧名 + 新名（回退口径保留旧广告）
+    assert "sources.snapshot" in {spec.name for spec in replace(tools, tool_menu="legacy").specs()}
 
 
 def test_short_prompt_renders_only_menu_tools() -> None:
@@ -134,5 +134,19 @@ def test_aliases_still_dispatch_when_the_menu_is_short(tmp_path) -> None:  # typ
     assert {"files.write", "files.patch", "files.read", "shell.run", "sources.snapshot"} <= served
 
 
-def test_batch_one_keeps_legacy_as_the_default() -> None:
-    assert ToolSet.__dataclass_fields__["tool_menu"].default == "legacy"
+def test_default_menu_is_short_with_the_eight_entries(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    """批三：不设环境变量时默认 short；写块开场 7（edit 门），写过文件后 8。"""
+    assert ToolSet.__dataclass_fields__["tool_menu"].default == "short"
+    assert len(_SHORT_MENU_NAMES) == 8
+
+    tools = replace(
+        toolset_for("T-1", sources=True),
+        workspace=BoundWorkspace(root=tmp_path / "ws", write_region=("out.csv",), frozen_paths=()),
+        has_deliverable=True,
+        semantics_declared=True,
+    )
+    opening = {spec.name for spec in tools.specs()}
+    assert "edit" not in opening
+    assert opening <= _SHORT_MENU_NAMES
+    tools.workspace.write("out.csv", "x\n")  # type: ignore[union-attr]
+    assert {spec.name for spec in tools.specs()} == _SHORT_MENU_NAMES
