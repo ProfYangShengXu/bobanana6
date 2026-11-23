@@ -7,6 +7,8 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 import re
 from pathlib import Path
@@ -294,8 +296,12 @@ class _ScriptedBlocks:
         snapshot = _snapshot_payload(messages)
         if snapshot is None:  # nothing fetched yet: read this block's own source
             ref = part[len("part-") : -len(".csv")] if part.startswith("part-") else "panel-a"
-            tool = "sources.snapshot" if "sources.snapshot" in offered else offered[0]
-            return ModelResponse(tool_calls=(_tool_call(f"s{len(self.calls)}", tool, {"ref": ref}),))
+            # D8c：入口跟着菜单走（legacy 用快照，短菜单用 read —— 身份由壳解析）
+            if "sources.snapshot" in offered:
+                tool, arguments = "sources.snapshot", {"ref": ref}
+            else:
+                tool, arguments = "read", {"path": ref}
+            return ModelResponse(tool_calls=(_tool_call(f"s{len(self.calls)}", tool, arguments),))
         rows = _amounts_normalised(snapshot.get("rows", [])) if self.normalise_units else snapshot.get("rows", [])
         if self.break_one_read and block == "T-01":
             rows = []
@@ -362,10 +368,44 @@ def _tool_payloads(messages) -> list[dict]:  # type: ignore[no-untyped-def]
     return payloads
 
 
+def _source_window_payload(payload: dict) -> dict | None:  # type: ignore[type-arg]
+    """`read` 的行窗口 → `{ref, columns, rows}`（与 `sources.snapshot` 同形）。
+
+    D8c：短菜单只有 `read`，脚本客户端要按**回执身份**认出读到的是来源，
+    再把行窗口还原成它原本用来合并的那张表。
+    """
+    identity = payload.get("identity")
+    lines = payload.get("lines")
+    if not (
+        isinstance(identity, str)
+        and identity.startswith("source:")
+        and isinstance(lines, list)
+    ):
+        return None
+    ref = identity.split(":", 1)[1]
+    text = "\n".join(str(line.get("text", "")) for line in lines if isinstance(line, dict))
+    first = text.split("\n", 1)[0]
+    if "," in first:
+        table = list(csv.reader(io.StringIO(text)))
+        if table:
+            header = table[0]
+            return {
+                "ref": ref,
+                "columns": [{"name": name, "dtype": "str"} for name in header],
+                "rows": [dict(zip(header, row)) for row in table[1:] if row],
+            }
+    if text:
+        return {"ref": ref, "columns": [{"name": "text", "dtype": "str"}], "rows": [{"text": text}]}
+    return {"ref": ref, "columns": [], "rows": []}
+
+
 def _snapshot_payload(messages):  # type: ignore[no-untyped-def]
     for payload in _tool_payloads(messages):
         if "rows" in payload and "ref" in payload:
             return payload
+        converted = _source_window_payload(payload)
+        if converted is not None:
+            return converted
     return None
 
 

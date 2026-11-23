@@ -835,6 +835,25 @@ class ToolSet:
         paths = getattr(budget, "paths", None)
         return bool(paths)
 
+    def _file_scope(self) -> bool:
+        """本块真的持有**文件读写权限**吗（空写区 = 没有，旧广告开关除外）。
+
+        `files.*`（旧名）与 `write` / `edit`（短名）共用这一条判据 ——
+        菜单口径变了，"有没有写区"这件事不该跟着变。
+        """
+        return self.workspace is not None and (
+            bool(getattr(self.workspace, "write_region", ())) or self.advertise_empty_write
+        )
+
+    def _readable_channel(self) -> bool:
+        """有没有**任何**可读通道（来源 / 工作区 / 上游 / traces）。"""
+        return (
+            self.sources is not None
+            or self.workspace is not None
+            or self.traces is not None
+            or bool(self.allowed_inputs)
+        )
+
     def _advertises(self, name: str, *, dynamic: bool) -> bool:
         """这一条工具在当前状态下该不该出现。
 
@@ -848,42 +867,26 @@ class ToolSet:
             return False
         # ★ D2：空写区 = 本块没有写权限。菜单里不出现 files.*（读和写都不出现：
         #   “能写什么就能读什么”是同一条权限）。旧行为保留给开关。
-        if (
-            name.startswith("files.")
-            and self.workspace is not None
-            and not getattr(self.workspace, "write_region", ())
-            and not self.advertise_empty_write
-        ):
+        if name.startswith("files.") and not self._file_scope():
             return False
         if name.startswith("traces.") and self.traces is None:
             return False
-        # ★ D8b：写/执行类新入口要工作区；check 要有交付物；semantics 要有语义声明。
-        if name in ("write", "edit", "run") and self.workspace is None:
+        # ★ D8b/D8c：`run` 只要工作区；`write`/`edit` 与 `files.*` 走同一条 `_file_scope()`。
+        if name == "run" and self.workspace is None:
             return False
-        # ★ D8c 门镜像：空写区 = 本块没有文件写权限。`write`/`edit` 与 `files.*` 同门；
-        #   `read`/`grep` 只在**没有别的可读通道**时才一起隐藏（来源 / 上游 / traces 仍可读）。
-        empty_region = (
-            self.workspace is not None
-            and not getattr(self.workspace, "write_region", ())
-            and not self.advertise_empty_write
-        )
-        if name in ("write", "edit") and empty_region:
+        if name in ("write", "edit") and not self._file_scope():
             return False
-        if name in ("read", "grep") and empty_region and not (
+        # ★ D8d：`read`/`grep` 要一个可读通道；空写区只在**没有别的通道**时才把
+        #   它们一起藏掉（来源 / 上游 / traces 仍可读）。
+        if name in ("read", "grep") and not self._readable_channel():
+            return False
+        if name in ("read", "grep") and not self._file_scope() and not (
             self.sources is not None or self.traces is not None or self.allowed_inputs
         ):
             return False
         if name == "check" and not self.has_deliverable:
             return False
         if name == "semantics" and not self.semantics_declared:
-            return False
-        # ★ D8a：read/grep 需要一个可读通道（来源 / 工作区 / 上游 / traces）。
-        if name in ("read", "grep") and not (
-            self.sources is not None
-            or self.workspace is not None
-            or self.traces is not None
-            or self.allowed_inputs
-        ):
             return False
         # ★ D3：没有声明输入 ⇒ 取上游的工具不注册。判据是 `allowed_inputs`，
         #   不是“工具槽存在”—— 槽永远存在，那样写等于没门。

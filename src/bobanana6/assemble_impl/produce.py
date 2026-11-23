@@ -2025,7 +2025,7 @@ class LoopIOImpl(LoopIO):
     epoch: Callable[[], float] = time.monotonic
     calls: int = 0
     failed_tools: set[str] = field(default_factory=set)
-    #: ★★ 这一块【读过来源了吗】—— 一次 `sources.*` 调用就置真。
+    #: ★★ 这一块【读过来源了吗】—— 一次 **`source:<ref>` 身份**的成功读就置真。
     #:
     #: 为什么要有这个标志：13f 实测（六轮）里，块被授权读 7 份来源，
     #: 却**一次都不读**就交答案 —— 交空表、交 `"example"`、交一个字面 `"A"`。
@@ -2037,7 +2037,7 @@ class LoopIOImpl(LoopIO):
     #: ★ 只在【被授权读来源】的块上生效（`authorized_sources` 非空）——
     #:   纯合并块本来就读不到来源，不该被这条拦住。
     read_sources: bool = False
-    #: ★ CU-BB6-07：真正读过的 ref 集合（`sources.*` 成功时从参数/回执的 `ref` 收）。
+    #: ★ CU-BB6-07：真正读过的 ref 集合（成功回执的 `identity` / `ref` / `matches[].path` 收）。
     #: 与 `read_sources` 并存：布尔管旧门，集合管"答案引用的那个 ref 到底读没读"。
     read_source_refs: set[str] = field(default_factory=set)  # blame: whitelist — 已读 ref 集合，判定用
     #: ★★ 上一轮模型是否发了工具调用 —— 决定下一轮要不要锁成答案形状。
@@ -3880,12 +3880,14 @@ class LoopIOImpl(LoopIO):
                 )
             if name and not result.ok:
                 self.failed_tools.add(name)
-            # ★★ 一次成功的 `sources.*` 调用就足够 —— 判据是"读没读过"，
-            #   不是"读全了没有"（读全不全由产物自己交代）。读失败不算数：
-            #   失败的那次没拿到任何数据，不该用来开门。
-            if result.ok and name.startswith("sources."):
-                self.read_sources = True
-                self.read_source_refs.update(self._result_source_refs(call, result))
+            # ★★ 一次成功的「读到来源」就足够 —— 判据是**回执的身份**（`source:<ref>`），
+            #   不是工具名（`sources.*` / `read` / `grep` 都可能是来源，也都可能是文件）。
+            #   读失败不算数：失败的那次没拿到任何数据，不该用来开门。
+            if result.ok:
+                source_refs = self._result_source_refs(call, result)
+                if source_refs:
+                    self.read_sources = True
+                    self.read_source_refs.update(source_refs)
         return results
 
     def _record_traces(
@@ -4027,7 +4029,16 @@ class LoopIOImpl(LoopIO):
 
     @staticmethod
     def _result_source_refs(call: Any, result: Any) -> set[str]:
-        """一次成功的 `sources.*` 读到了哪些 ref（参数里的 + 回执里的）。"""
+        """一次成功的读**真的读到了哪些来源 ref** —— 只认回执身份，不认工具名。
+
+        认三种来源标记（按新→旧）：
+        · ``identity: "source:<ref>"``（`read` / `grep` 由壳解析出的身份）
+        · ``matches[].path: "source:<ref>"``（不带 path 的 `grep` 合并回执）
+        · ``ref: "<ref>"``（旧 `sources.read` / `sources.grep` / `sources.snapshot`）
+
+        ★ 反例：`read` 读到的是 ``file:<path>`` 时返回空集 —— 读自己的产物**不算**
+          “读过来源”，read-gate 不该被文件身份打开。
+        """
         refs: set[str] = set()
         arguments = getattr(call, "arguments", None)
         if isinstance(arguments, Mapping):
@@ -4044,6 +4055,21 @@ class LoopIOImpl(LoopIO):
                 ref = document.get("ref")
                 if isinstance(ref, str) and ref.strip():
                     refs.add(ref.strip())
+                identity = document.get("identity")
+                if isinstance(identity, str) and identity.startswith("source:"):
+                    resolved = identity.split(":", 1)[1].strip()
+                    if resolved:
+                        refs.add(resolved)
+                matches = document.get("matches")
+                if isinstance(matches, list):
+                    for match in matches:
+                        if not isinstance(match, Mapping):
+                            continue
+                        path = match.get("path")
+                        if isinstance(path, str) and path.startswith("source:"):
+                            resolved = path.split(":", 1)[1].strip()
+                            if resolved:
+                                refs.add(resolved)
         return refs
 
     def _inlined_source_refs(self) -> set[str]:
@@ -4089,7 +4115,8 @@ class LoopIOImpl(LoopIO):
     def _must_read_sources(self) -> bool:
         """这一块【只有来源一条取数路】吗（见 `produce` 里 read-before-produce 的注记）。
 
-        块有**两条**取数路 —— `task.upstream*`（上游产物）与 `sources.*`（授权来源）：
+        块有**两条**取数路 —— 上游产物（`task.upstream*` / `read(@...)`）与授权来源
+        （`sources.*` / `read` / `grep`）：
         · 有上游 ⇒ 数据可以从上游来，**不逼它读来源**（合并块就是这种；实测用
           `authorized_sources` 非空去判，会把 pipeline 的合并块 T-03 一起拦下）；
         · 没上游 + 有来源 ⇒ **只能读来源**，一次没读就是没取数。

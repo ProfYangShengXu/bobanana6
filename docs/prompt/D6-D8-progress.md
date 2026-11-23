@@ -85,3 +85,32 @@
 | `test_formalism_menu.py:67,68` | `"semantics.lookup" not in system` | 短名渲染后旧名永不出现在提示里 | 换 `"semantics" not in system` |
 | `test_tool_face.py:203` | `"traces.read" not in opened` | 短菜单无 `traces.*`；`read` 又因来源而在场 | 批二改成能力断言（T-01 取不到上游轨迹） |
 | `test_volume_prompt.py:158` | `"files.read" / "sources.read" not in section` | 短名渲染后旧名永不出现 | 已有正向 `read` 断言兜底，可删旧名半边 |
+
+## D8c 批二 — 按身份记账（短菜单 21 红清零）
+- files: `assemble_impl/produce.py`, `core/ports.py`, `adapters/offline.py`,
+  `tests/test_d8c_read_gate.py`（新）, `tests/test_acceptance.py`, `tests/test_traces.py`
+- 读数：legacy **1863 passed** / short **1863 passed**（两口径 0 failed）
+- 新增断言：6 条（读门 5 + 上游路行为 1），全部反向验红
+
+### 门控改动表（旧判断 → 新判断）
+| 文件:行 | 旧判断 | 新判断 | 理由 |
+|---|---|---|---|
+| `produce.py:3887` | `result.ok and name.startswith("sources.")` | `result.ok` 且 `_result_source_refs(...)` 非空 | 读没读过看**回执身份**，不看工具名；`read` 可能是来源也可能是文件 |
+| `produce.py:4031` `_result_source_refs` | 只收 `args.ref` / 回执 `ref` | 再收 `identity: source:<ref>` + `matches[].path: source:<ref>` | 短名入口的第一行就是 identity |
+| `core/ports.py:838` `_file_scope()`（用于 `:870` `files.*` 与 `:877` `write/edit`） | `files.*` 两段判断；`write/edit` 只看 workspace | 统一 `_file_scope()` = workspace + 写区/旧开关 | 旧名与短名走同一条权限判据 |
+| `core/ports.py:848` `_readable_channel()`（用于 `:881`/`:883` `read/grep`） | 四条件内联 + 空写区再判一次 | `_readable_channel()` + "没有文件权限时看别的通道" | 同一判据只写一处，避免两套名字各自漂移 |
+| `adapters/offline.py:120` `_source_entry` | 硬写 `sources.snapshot` | legacy 有快照用快照；短菜单用 `read`；回执按身份还原答案形状 | 离线客户端跟着菜单走，否则短菜单下一次工具都不调 |
+
+`produce.py:684/691 _actual_scope_note` 已核：`read` 同时带"来源 ref"与"写区"是**对的**
+（它真的两者都能读），不是按名字硬塞；只有来源时不会写"本块没有文件写区"。
+
+### 21 红归因
+- **12 条：实现修复，测试零改动**（`read_sources` 按身份 + 离线客户端按菜单挑入口）：
+  runner 2 / readings 3 / review 2 / cli 1 / plan_input 2 / check_first 1 / runner-inventory 1
+- **8 条：B 类测试夹具迁移**（`_ScriptedBlocks` 的驱动入口 `sources.snapshot` → `read`，
+  参数 `{ref}` → `{path}`；断言一条未改）：
+  `test_acceptance.py` 的 8 条
+- **1 条：C 类断言位置**（`test_traces` 菜单级区分在合并后消失；改为"下游有 read/grep、
+  旧 traces.* 不再广告"，并把"入口块没有上游"新增成行为断言
+  `test_an_entry_block_cannot_read_an_upstream_path`）
+- 无 skip / xfail；read-gate 判据未放宽。

@@ -343,12 +343,44 @@ def _e2e(tmp_path: Path):
 
 
 def test_the_tools_are_advertised_to_the_downstream_block_only(tmp_path: Path) -> None:
-    """★ 只读审计 #19：要断言"目标块**实际拿到的**工具集里含它"。"""
+    """★ 只读审计 #19：要断言"目标块**实际拿到的**工具集里含它"。
+
+    D8c：短菜单把 `traces.search` / `traces.read` 合并进 `read` / `grep`（`path=@<块id>/...`）。
+    名字层已经分不出"这一个是 traces 入口"，所以：
+      · legacy：仍然逐名断言 traces.* 只给下游；
+      · short：断言能带 `@` 的两个入口在下游菜单里，**且旧 traces.* 一个都不再广告**；
+        "入口块没有上游"由 `read`/`grep` 对 `@` 路径的具名拒绝兜住
+        （见 `test_an_entry_block_cannot_read_an_upstream_path`）。
+    """
     _run, _task_dir, menus, _seen = _e2e(tmp_path)
-    assert "traces.search" in menus.get("T-02", set()), menus
-    assert "traces.read" in menus.get("T-02", set()), menus
-    # 入口块没有上游 ⇒ traces.* 根本不广告（拿不到的能力不该被广告出来）
-    assert not (menus.get("T-01", set()) & {"traces.search", "traces.read"}), menus
+    downstream = menus.get("T-02", set())
+    upstream = menus.get("T-01", set())
+    assert {"read", "grep"} <= downstream, menus
+    if "sources.snapshot" in downstream:  # legacy 口径仍逐名验证
+        assert {"traces.search", "traces.read"} <= downstream, menus
+        assert not (upstream & {"traces.search", "traces.read"}), menus
+    else:  # short：旧 traces.* 一个都不许再广告
+        assert not (downstream & {"traces.search", "traces.read"})
+        assert not (upstream & {"traces.search", "traces.read"})
+
+
+def test_an_entry_block_cannot_read_an_upstream_path(tmp_path: Path) -> None:
+    """★ 能力门的行为面：没有声明输入 / 没有上游的块，`read(@<块id>/...)` 必须被具名拒。
+
+    短菜单不再用 `traces.*` 名字表达这条能力，所以这里从**回执**上钉住它。
+    """
+    from dataclasses import replace
+
+    from bobanana6.agentloop.tools import ToolCall
+    from bobanana6.services.registry import build_registry
+    from tests.test_services import _full_toolset
+
+    tools, _registry = _full_toolset(tmp_path)
+    entry = replace(tools, allowed_inputs=(), traces=None, tool_menu="short")
+    registry = build_registry(entry, lambda _snap: b"")
+    refused = registry.execute((ToolCall(call_id="x", name="read", arguments={"path": "@T-00/x"}),))[0]
+    assert refused.ok is False
+    assert "upstream" in str(refused.content)
 
 
 def test_the_downstream_block_can_search_and_read_upstream_process(tmp_path: Path) -> None:
