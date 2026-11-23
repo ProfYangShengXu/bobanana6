@@ -351,6 +351,31 @@ _TOOL_TEACHING: dict[str, tuple[str, str]] = {
 }
 
 
+def _first_sentence(text: str) -> str:
+    """契约 goal 的首句：遇到换行或 `。` 停；引号/代码块里的内容不截断。"""
+    out: list[str] = []
+    fence = False
+    quote = ""
+    index = 0
+    while index < len(text):
+        if text.startswith("```", index):
+            fence = not fence
+            out.append("```")
+            index += 3
+            continue
+        char = text[index]
+        if not fence and char in "\"'":
+            if quote == char:
+                quote = ""
+            elif not quote:
+                quote = char
+        if not fence and not quote and char in "\n。":
+            break
+        out.append(char)
+        index += 1
+    return "".join(out).strip()
+
+
 def tool_teaching(toolset: ToolSet) -> str:
     """D10b：从**实际菜单**渲染“每工具一行”。
 
@@ -2270,7 +2295,7 @@ class LoopIOImpl(LoopIO):
                     (
                     self._system_prefix(constant_entries)
                     + "\n\n<task>\nYOUR TASK:\n"
-                    + (self.subtask.goal or self.subtask.output)
+                    + self._task_text()
                     # ★★ 读块的产出指令（若壳给了）。放在 **system 的块后缀**，不放 brief：
                     #   压缩先丢最老的 user 行，而 brief 正是那条；指令是 load-bearing 的，
                     #   丢了读块就会自由发挥、把写层再撑爆一次。
@@ -2294,6 +2319,7 @@ class LoopIOImpl(LoopIO):
                         "\n\n汇报写在答案 JSON 的 `summary` 字段里（判定器不读它），产物本身照下面的形状交。\n"
                         "它写给接手的人：你做了什么决定、按什么口径、接手要注意什么、哪里不确定。\n"
                         "空表、占位符、「我打算去读来源」不算答卷，会被判回来。\n"
+                        + (f"本块产出 `{self.subtask.output}`。\n" if self.subtask.output else "")
                     )
                     + render_prompt_contract(ANSWER_CONTRACT, files_family="files" in families)
                     + "\n</delivery>\n\n<engine>"
@@ -2386,6 +2412,16 @@ class LoopIOImpl(LoopIO):
                 constant[key] = produce(self.subtask)
         return constant
 
+    def _task_text(self) -> str:
+        """D10c：`<task>` 写任务，不写文件名；交付物名移到 `<delivery>`。"""
+        mode = os.environ.get("BB6_BLOCK_GOAL", "task").strip().lower()  # blame: whitelist — 部署口径开关，判定层不读它
+        if mode != "deliverable":
+            contract = self.toolset.task.contract()
+            first = _first_sentence(str(getattr(contract, "goal", "") or ""))
+            if first:
+                return first
+        return self.subtask.goal or self.subtask.output
+
     def _system_prefix(self, constant: dict[str, Any]) -> str:
         """`[恒定前缀]`：**全 DAG 每个块、每次调用都逐字节相同**。
 
@@ -2417,7 +2453,7 @@ class LoopIOImpl(LoopIO):
             "parsed and is not executed.",
             "",
             "CONTEXT:",
-            contract.goal if contract.goal.strip() else "(no task-level goal was declared)",
+            "(the task goal is stated under YOUR TASK; this prefix is identical for every block)",
         ]
         if static:
             parts += [

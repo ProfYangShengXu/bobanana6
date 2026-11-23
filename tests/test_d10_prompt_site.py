@@ -101,3 +101,41 @@ def test_the_prompt_names_exactly_the_menu(tmp_path, monkeypatch) -> None:  # ty
     assert named, "the prompt named no tool at all"
     assert "edit" not in named  # 本块还没写过文件
     assert {"read", "write", "run", "check", "describe", "grep"} <= named
+
+
+# --------------------------------------------------------------------------- #
+# D10c：<task> 写任务，交付物名进 <delivery>
+# --------------------------------------------------------------------------- #
+
+import pytest  # noqa: E402
+
+
+def test_task_line_is_the_contract_goal_not_the_filename(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    system = _system(tmp_path, "d10c-task")
+    task = re.search(r"<task>(.*?)</task>", system, re.S)
+    assert task is not None
+    body = task.group(1)
+    assert "chain two products" in body
+    assert "produce " not in body
+
+
+def test_delivery_names_the_output(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    system = _system(tmp_path, "d10c-delivery")
+    delivery = re.search(r"<delivery>(.*?)</delivery>", system, re.S)
+    assert delivery is not None
+    assert "本块产出 `a.csv`" in delivery.group(1)
+
+
+def test_deliverable_mode_reverts_the_old_task_line(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    monkeypatch.setenv("BB6_BLOCK_GOAL", "deliverable")
+    system = _system(tmp_path, "d10c-revert")
+    body = re.search(r"<task>(.*?)</task>", system, re.S).group(1)  # type: ignore[union-attr]
+    assert "produce 'a.csv'" in body
+
+
+def test_first_sentence_stops_without_breaking_a_code_block() -> None:
+    assert produce._first_sentence("第一句。第二句") == "第一句"
+    text = "先看 ```\nline one\nline two\n``` 再算。后面不要"
+    first = produce._first_sentence(text)
+    assert "line one" in first and "line two" in first
+    assert "后面不要" not in first
