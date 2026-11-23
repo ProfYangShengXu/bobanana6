@@ -82,7 +82,7 @@ def test_a_declared_semantics_block_still_names_them(tmp_path: Path, monkeypatch
     systems = _capture_with_task(task)
     assert systems
     write_system = systems.get("T-01", "")
-    assert "→ `semantics`" in write_system, write_system[:500]
+    assert "先查 `semantics`" in write_system, write_system[:500]
     assert "`check` 是辅助" in write_system, write_system[:500]
 
 

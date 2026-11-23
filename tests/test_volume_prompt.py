@@ -145,7 +145,7 @@ def _strand_checks(prompt: str) -> dict[str, bool]:
 
 def test_the_edited_guidance_is_delivered_in_the_system_message(real_prompt: str) -> None:
     """先证明送达：我们改的那个常量逐字出现在模型收到的 `messages[0]` 里。"""
-    assert "## 工具说没有，先换个办法再问一次" in real_prompt
+    assert "## 先说没有，不等于真的没有" in real_prompt
     assert "## 数字必须真的算过" in real_prompt
 
 
@@ -219,7 +219,7 @@ def test_the_static_guidance_carries_no_task_domain_word(real_prompt: str) -> No
     hits = [word for word in DOMAIN_WORDS if word in static]
     assert hits == [], f"static guidance leaked task-domain words: {hits}"
     # 同一份引导确实在真提示里（领域无关断言不是对着一个没人用的常量空转）。
-    assert "## 工具说没有，先换个办法再问一次" in real_prompt
+    assert "## 先说没有，不等于真的没有" in real_prompt
 
 
 # --------------------------------------------------------------------------- #
@@ -240,7 +240,7 @@ def _drop_section(text: str, header: str) -> str:
 
 #: 回读条里那句「读的是哪一摊、身份怎么解析」—— 删掉它，短名渲染后该条必须红。
 _READBACK_BOUNDARY = (
-    "★ `files.read` 读的就是【你有权写的那些文件】（含你自己的产物）；"
+    "- `files.read` 读的就是【你有权写的那些文件】（含你自己的产物）；"
     "别拿 `sources.read` 去读它们（那条只认被授权的来源）。"
 )
 

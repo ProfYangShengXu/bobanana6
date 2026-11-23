@@ -40,7 +40,7 @@ def test_write_block_gets_write_discipline() -> None:
 def test_read_block_still_gets_the_shared_sections() -> None:
     """删掉写盘段，不许连坐把通用段也删了。"""
     read = produce.execution_discipline(READ_ONLY)
-    for header in ("## 工具说没有", "## 拿到空结果", "## 先拿到手", "## 来源里的值原样抄", "## 交之前"):
+    for header in ("## 先说没有", "## 先拿到手", "## 来源里的值原样抄", "## 交之前"):
         assert header in read, header
 
 

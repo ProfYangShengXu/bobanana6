@@ -117,7 +117,7 @@ ANSWER_CONTRACT: tuple[AnswerField, ...] = (
         name="files",
         domain=(
             "a map of workspace-relative path -> the file's text; "
-            "★ a file you have already written into the workspace yourself "
+            "a file you have already written into the workspace yourself "
             "(`files.write` / `shell.run`) takes an **empty string** — "
             "the shell reads it from disk"
         ),

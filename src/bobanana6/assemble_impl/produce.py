@@ -168,151 +168,113 @@ EXPECTED_SHAPE = render_shape(ANSWER_CONTRACT)
 BLOCK_COMPLETION_GUIDANCE = (
     "\n\n# 把这件活干完\n"
     "交付物是【一份有真实数据的答案】，不是形状正确的空壳；空表、占位符、编造都不算数。\n"
-    "★ 先取数：你被授权读的来源就在 brief 的 `authorized_sources` 里，用 `sources.*` 去读。\n"
-    "★ 大表不要手写：要算的先写成脚本文件（`files.write`）再 `shell.run`，不要把大段代码内联进命令。\n"
-    "★ 取不到先换来源/工具/说法再报；都试过才交「哪条拿不到、为什么」，绝不编造替代。\n"
+    "- 先取数：你被授权读的来源就在 brief 的 `authorized_sources` 里，用 `sources.*` 去读。\n"
+    "- 大表不要手写：要算的先写成脚本文件（`files.write`）再 `shell.run` 跑它，不要大段内联。\n"
+    "- 取不到先换来源、工具或说法再报；都试过才交「哪条拿不到、为什么」，绝不编造替代。\n"
 )
 
 TOOL_USE_ENFORCEMENT_GUIDANCE = (
     "\n\n# 说了就立刻做\n"
-    "★ 要动手就在这一轮直接发工具调用；不要用「我接下来会…」收尾。\n"
-    "★ 每一轮要么有推进的调用，要么交出最终答案；活儿没干完就别停。\n"
+    "- 要动手就在这一轮直接发工具调用；不要用「我接下来会…」收尾。\n"
+    "- 每一轮要么有推进的调用，要么交出最终答案；活儿没干完就别停。\n"
 )
 
 
-#: ★ 抄自 Hermes `agent/system_prompt.py` 的 `# Execution discipline`（八条：
-#: `tool_persistence` / `mandatory_tool_use` / `act_dont_ask` / `prerequisite_checks` /
-#: `verification` / `external_state_verification` / `literal_preservation` /
-#: `missing_context`）—— **按规则重写，不是逐字复制**。
-#:
-#: ★ 八条去掉一条、保留七条：
-#:   · **去掉 `act_dont_ask`** —— 那条治的是「别问用户显而易见的问题」，
-#:     而块**没有人可以问**。抄进来反而会让它幻想有个用户能回答，
-#:     于是拿"我该问谁"当不出手的理由。
-#:   · 其余七条全部保留，按本仓场景重写。
-#:
-#: ★★ 写法标准（用户 2026-10-06 定）：**普通大学生读完能说出"我该怎么做"**。
-#:   ⇒ 每条 = 【一句话规矩】+【一个具体例子】，不用术语、不写"应当"。
-#:   ⇒ 例子的取材一律来自 13f 的**实测症状**，不是编的。
-#:
-#: ★★★ 为什么这七条值得占每轮的固定预算：
-#:   13f 上模型的行为**逐条命中**它们的反面 ——
-#:     `tool_persistence`     拿到 `{}` 就下结论（没换办法再试）
-#:     `prerequisite_checks`  跳过"读数据"直接交答案
-#:     `mandatory_tool_use`   没算过就交（权重/合计全凭印象）
-#:     `literal_preservation` 把来源里的值"顺手修正"
-#:     `missing_context`      缺口径时不查 `semantics.*`，直接猜
-#:     `verification`         交之前不调 `check.local`
-#:     `external_state_verification` 写了文件不回读确认
-#:   ⇒ 这不是七条泛泛的"好习惯"，是七条**对着已知症状**写的规矩。
-#: ★★ C10：纪律段按**工具族**装配，不再是一份常量发给所有块。
+#: ★ 纪律段按**工具族**装配，不再是一份常量发给所有块。
 #: 每段 = (段名, 需要的工具族, 文本)。缺族 ⇒ 整段不出现。
 #: 判据：读块（没有 files 族）的系统提示里不出现 `files.write` / `append=true` / `files.patch`。
 _DISCIPLINE_SECTIONS: tuple[tuple[str, frozenset[str], str], ...] = (
     (
-        "lost-data",
+        "facts-first",
         frozenset(),
-        "## 工具说没有，先换个办法再问一次\n"
-        "你问「有没有数据」，答「没有」—— 这可能是真的，也可能是你问错了地方。\n"
-        "★ 换一个工具、换一个说法再试一次，然后才下结论。\n"
-        "例：`task.upstream_all` 返回 `{}` 只说明**没人往你这儿传数据**，"
-        "不代表**这件事没有数据** —— 数据很可能就在 `authorized_sources` 里，用 `sources.*` 去读。\n",
-    ),
-    (
-        "empty-result",
-        frozenset(),
-        "## 拿到空结果，先去取事实，不是换个写法再跑\n"
-        "命令跑出来是空的、或者 0 条匹配 —— 那不是在说「再多跑一遍」，是在说**你猜的名字、路径或格式不对**。\n"
-        "★ 第一步是把事实取回来：列一下目录看实际有什么、读一行看实际的格式，然后照着**真样子**重写命令。\n"
-        "★ 同一条命令换个措辞反复跑，结果只会一直是空的。\n",
+        "## 先说没有，不等于真的没有\n"
+        "- 工具说没有，可能是真的，也可能是你问错了地方：换一个工具、换一个说法再试一次。\n"
+        "- 命令跑出来是空的或 0 条匹配，是名字、路径或格式不对：先列目录、读一行，照真样子重写。\n"
+        "- 同一条命令换个措辞反复跑，结果只会一直是空的。\n",
     ),
     (
         "read-first",
         frozenset(),
         "## 先拿到手，再动手\n"
-        "还没看到任何数据就开始写答案，等于交白卷。\n"
-        "★ 顺序是：读来源 → 看懂了 → 再算、再写。别跳。\n",
+        "- 顺序：先读来源，看懂了再算、再写。别跳。\n",
     ),
     (
         "numbers",
         frozenset({"files", "shell"}),
         "## 数字必须真的算过\n"
-        "合计、比例、计数、排序 —— 先把程序写成脚本文件，再用 `shell.run` 跑它。\n"
-        "★ 不要把一大段代码内联进命令里（heredoc / `-c`）：那样的程序下一轮没法改，"
-        "只能整份重抄。\n"
-        "★ 「看起来应该是……」不是数据。凭印象写的数字会被判错。\n",
+        "- 合计、比例、计数、排序，先把程序写成脚本文件，再用 `shell.run` 跑它。\n"
+        "- 不要把一大段代码内联进命令里（heredoc / `-c`）：那样的程序下一轮没法改，只能整份重抄。\n"
+        "- 「看起来应该是……」不是数据。凭印象写的数字会被判错。\n",
     ),
     (
         "semantics",
         frozenset({"semantics"}),
         "## 不确定就先查，别猜\n"
-        "不知道一个词的确切口径 → `semantics.lookup`。\n"
-        "不知道某个字段对应什么概念 → `semantics.map`。\n"
-        "★ 查不到就在答案里说「这条读不出来」—— 这是合格的交付，不是失败。\n",
+        "- 不知道一个词的确切口径，先查 `semantics.lookup`。\n"
+        "- 不知道某个字段对应什么概念，先查 `semantics.map`。\n"
+        "- 查不到就在答案里说「这条读不出来」—— 这是合格的交付，不是失败。\n",
     ),
     (
         "verbatim",
         frozenset(),
         "## 来源里的值原样抄\n"
-        "代码、编号、金额、日期 —— 逐字照抄，不要顺手改。\n"
-        "★ 它长得奇怪不等于它写错了。你改它的那一刻，溯源就断了。\n",
+        "- 代码、编号、金额、日期，逐字照抄，不要顺手改。\n"
+        "- 它长得奇怪不等于它写错了。你改它的那一刻，溯源就断了。\n",
     ),
     (
         "self-check",
         frozenset(),
         "## 交之前，自己回答三个问题\n"
-        "别问别人「我过了吗」—— 问你【自己】：\n"
-        "① 正确性：题目要求的每一条，我这份产物都做到了吗？\n"
-        "② 有据：我写的每个值，都能指回我读过的哪一份来源吗？\n"
-        "③ 格式：形状对不对（列名、行、ref）？\n"
-        "★ 三个问题的答案里有任何一个「没有」—— 那就还没干完，回去接着干。\n",
+        "- 正确性：题目要求的每一条，我这份产物都做到了吗？\n"
+        "- 有据：我写的每个值，都能指回我读过的哪一份来源吗？\n"
+        "- 格式：形状对不对（列名、行、ref）？\n"
+        "- 三个问题的答案里有任何一个「没有」，那就还没干完，回去接着干。\n",
     ),
     (
         "check-local",
         frozenset({"check"}),
-        "★ `check.local` 是辅助（它能告诉你哪条不过），不是判据：\n"
-        "  它过了不等于你做对了，它只说这一块现在没被拒。\n",
+        "- `check.local` 是辅助（它能告诉你哪条不过），不是判据："
+        "它过了不等于你做对了，它只说这一块现在没被拒。\n",
     ),
     (
         "write-back",
         frozenset({"files", "sources"}),
         "## 写在文件里的，要回读确认\n"
-        "用 `files.write` / `shell.run` 写出来的东西，用 `files.read` 回读一次，"
-        "确认它真的在磁盘上。\n"
-        "★ `files.read` 读的就是【你有权写的那些文件】（含你自己的产物）；"
+        "- 用 `files.write` / `shell.run` 写出来的东西，用 `files.read` 回读一次，确认它真的在磁盘上。\n"
+        "- `files.read` 读的就是【你有权写的那些文件】（含你自己的产物）；"
         "别拿 `sources.read` 去读它们（那条只认被授权的来源）。\n",
     ),
     (
         "compute-vs-write",
         frozenset({"files", "shell"}),
         "## 要算的写成脚本，要写的直接写\n"
-        "要【算】的东西（解析、统计、格式转换）—— 先写成脚本文件（`files.write`），"
+        "- 要【算】的东西（解析、统计、格式转换），先写成脚本文件（`files.write`），"
         "再 `shell.run` 跑它（例：`python3 calc.py`）。\n"
-        "要【写】的内容（正文、说明、报告这类文字）—— 直接写进文件：`files.write`，"
+        "- 要【写】的内容（正文、说明、报告这类文字），直接写进文件：`files.write`，"
         "长就分几次写，续写用 `append=true`。\n"
-        "★ 不要另写一个「生成这段文字的脚本」再跑它：脚本循环填出来的是模板 ——"
+        "- 不要另写一个「生成这段文字的脚本」再跑它：脚本循环填出来的是模板，"
         "同一个值被填进每一行，看着整齐，其实没有一行是针对它自己写出来的。\n"
-        "★ 脚本只用于【要算的东西】，不用于产出文字本身。\n",
+        "- 脚本只用于【要算的东西】，不用于产出文字本身。\n",
     ),
     (
         "long-write",
         frozenset({"files"}),
         "## 产物长就分几次写\n"
-        "比一次能写的长 ⇒ 分几次写：\n"
-        "  第 1 次 `files.write`（不带 `append`，建文件）；\n"
-        "  之后每次 `files.write` + `append=true` 续写，每段自己以换行收尾。\n"
-        "★ 每写完一段，用 `files.read` 回读【最后那一段】（带 `offset`，不是整份），"
-        "确认接上了再写下一段 —— 别靠记忆接。\n"
-        "★ `offset` 从 0 起算：给大了只会回一个空窗、不会报错，"
+        "- 比一次能写的长，就分几次写：\n"
+        "  1. 第 1 次 `files.write`（不带 `append`，建文件）；\n"
+        "  2. 之后每次 `files.write` + `append=true` 续写，每段自己以换行收尾。\n"
+        "- 每写完一段，用 `files.read` 回读【最后那一段】（带 `offset`，不是整份），"
+        "确认接上了再写下一段，别靠记忆接。\n"
+        "- `offset` 从 0 起算：给大了只会回一个空窗、不会报错，"
         "别把空窗当成「没写进去」。\n",
     ),
     (
         "patch-script",
         frozenset({"files"}),
         "## 脚本要落成文件，改动用 `files.patch`\n"
-        "要改已经写好的脚本，用 `files.patch` 改那几行，不要整份重写："
+        "- 要改已经写好的脚本，用 `files.patch` 改那几行，不要整份重写："
         "整份重写会把上一轮已经改对的地方又写回去，错越改越多。\n"
-        "★ 不要在命令里内联一大段代码 —— 那样的脚本只活在那一轮里；下一轮想改它，"
+        "- 不要在命令里内联一大段代码 —— 那样的脚本只活在那一轮里；下一轮想改它，"
         "手上没有可改的东西，只能从头再抄一遍。\n",
     ),
 )
@@ -406,16 +368,16 @@ _SHORT_NAME_REWRITES: tuple[tuple[str, str], ...] = (
 #: 「回读确认」那段在短菜单下要**整句重写**：旧文本靠 ``sources.read`` 与
 #: ``files.read`` 两个入口区分权限，合并成一个 ``read`` 之后那句括注就不成立了。
 _OLD_WRITE_BACK = (
-    "用 `files.write` / `shell.run` 写出来的东西，用 `files.read` 回读一次，"
+    "- 用 `files.write` / `shell.run` 写出来的东西，用 `files.read` 回读一次，"
     "确认它真的在磁盘上。\n"
-    "★ `files.read` 读的就是【你有权写的那些文件】（含你自己的产物）；"
+    "- `files.read` 读的就是【你有权写的那些文件】（含你自己的产物）；"
     "别拿 `sources.read` 去读它们（那条只认被授权的来源）。\n"
 )
 _SHORT_WRITE_BACK = (
-    "用 `write` / `run` 写出来的东西，用 `read` 回读一次，"
+    "- 用 `write` / `run` 写出来的东西，用 `read` 回读一次，"
     "确认它真的在磁盘上。\n"
-    "★ `read` 读的就是【你有权写的那些文件】（含你自己的产物）；"
-    "它按 path 解析身份 —— 来源与产物走同一个入口，别把两者当成两套权限。\n"
+    "- `read` 读的就是【你有权写的那些文件】（含你自己的产物）；"
+    "它按 path 解析身份：来源与产物走同一个入口，别把两者当成两套权限。\n"
 )
 
 
@@ -463,12 +425,12 @@ def block_completion_guidance(families: set[str]) -> str:
     text = BLOCK_COMPLETION_GUIDANCE
     if "sources" not in families:
         text = text.replace(
-            "★ 先取数：你被授权读的来源就在 brief 的 `authorized_sources` 里，用 `sources.*` 去读。\n",
-            "★ 先取数：你被授权读的输入在 brief 里；没有数据就先取数。\n",
+            "- 先取数：你被授权读的来源就在 brief 的 `authorized_sources` 里，用 `sources.*` 去读。\n",
+            "- 先取数：你被授权读的输入在 brief 里；没有数据就先取数。\n",
         )
     if not {"files", "shell"} <= families:
         text = text.replace(
-            "★ 大表不要手写：要算的先写成脚本文件（`files.write`）再 `shell.run`，不要把大段代码内联进命令。\n",
+            "- 大表不要手写：要算的先写成脚本文件（`files.write`）再 `shell.run` 跑它，不要大段内联。\n",
             "",
         )
     return text
@@ -2291,7 +2253,7 @@ class LoopIOImpl(LoopIO):
                     + "\n\n<delivery>"
                     + (
                         "\n\n汇报写在答案 JSON 的 `summary` 字段里（判定器不读它），产物本身照下面的形状交。\n"
-                        "它写给接手的人：① 你做了什么决定 ② 按什么口径 ③ 接手要注意什么 ④ 哪里不确定。\n"
+                        "它写给接手的人：你做了什么决定、按什么口径、接手要注意什么、哪里不确定。\n"
                         "空表、占位符、「我打算去读来源」不算答卷，会被判回来。\n"
                     )
                     + render_prompt_contract(ANSWER_CONTRACT, files_family="files" in families)
@@ -3495,17 +3457,17 @@ class LoopIOImpl(LoopIO):
         return (
             "\n\nWORKSPACE PATH:\n"
             + root
-            + "\n★ 这就是你的工作目录。**brief 里所有相对路径都以它为基准** —— "
+            + "\n- 这就是你的工作目录。**brief 里所有相对路径都以它为基准**："
             "`output/xxx.csv` 指的就是 `" + root + "/output/xxx.csv`。\n"
-            "★ 不要写成 `" + owner + "/output/xxx` —— 你**已经在**工作目录里面了："
+            "- 不要写成 `" + owner + "/output/xxx`。你**已经在**工作目录里面了："
             "正确是 `output/xxx`，`" + owner + "/` 那层是多余的。\n"
-            "★ 不许自己推断或猜测绝对路径：需要绝对路径时，一律拿上面这个前缀去拼。"
+            "- 不许自己推断或猜测绝对路径：需要绝对路径时，一律拿上面这个前缀去拼。"
             "题面或说明里出现的其它绝对路径（例如 `/app/...`）属于原环境，在这里不成立。\n"
             "Your tools run inside this directory. The task's own material is already "
             "here -- look under `input/` (use `shell.run` to list and read it); "
             "`output/` is where deliverables land.\n"
             "Look around before concluding that anything is missing.\n"
-            "★ 引值时仍要写它出自哪个来源（`ref`）：地址是用来【看】的，名字是用来【溯源】的。\n"
+            "- 引值时仍要写它出自哪个来源（`ref`）：地址是用来【看】的，名字是用来【溯源】的。\n"
         )
 
     def _input_gaps(self) -> dict[str, Any]:
