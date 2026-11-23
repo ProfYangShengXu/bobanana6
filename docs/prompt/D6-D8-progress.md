@@ -44,3 +44,13 @@
 - action: reverted the menu filter; tree green again at 1848 passed
 - next: decide whether to migrate the 54 tests (mechanical, mostly old-name
   menu/message assertions) or gate the short menu behind an env flag
+
+## D8c — 分类表已交，迁移停线
+- table: docs/prompt/D8c-classification.md (54 rows: ①28 / ②25 / ③1)
+- P0 prerequisite found: tool_families() must map short-menu verbs back to
+  files/sources/shell/check/semantics/task families; without it instruction and
+  discipline gating silently drops sections.
+- attempt: short menu + family mapping => 121 red (>20 stop line), reverted.
+  Root cause of the extra 67: family mapping changes which prompt/instruction
+  sections render for read/write blocks; tests pin those sections' old names.
+- no skip/xfail; no assertion weakened; tree back to 1848 passed.
