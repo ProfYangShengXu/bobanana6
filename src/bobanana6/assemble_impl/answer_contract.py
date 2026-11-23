@@ -117,12 +117,11 @@ ANSWER_CONTRACT: tuple[AnswerField, ...] = (
         name="files",
         domain=(
             "a map of workspace-relative path -> the file's text; "
-            "a file you have already written into the workspace yourself "
-            "(`files.write` / `shell.run`) takes an **empty string** — "
-            "the shell reads it from disk"
+            "a file you have already written into the workspace yourself takes an "
+            "**empty string** (the shell reads it from disk)"
         ),
         granularity=(
-            "one path per file; the value is the whole file in one string, "
+            "one workspace-relative path per file; the value is the whole file in one string, "
             '**or "" when you already wrote that file into the workspace yourself** '
             "(never re-paste a large file: it will not fit, and it is already on disk)"
         ),
@@ -130,7 +129,7 @@ ANSWER_CONTRACT: tuple[AnswerField, ...] = (
         placeholder='{"<workspace-relative path>": "<file content, or \\"\\" if already written>"}',
         json_schema={"type": "object", "additionalProperties": {"type": "string"}},
         required=False,
-        when="when this block produces files",
+        when="when the block has file outputs",
     ),
 )
 
@@ -177,8 +176,7 @@ def render_shape(contract: Sequence[AnswerField] = ANSWER_CONTRACT) -> str:
     required = [answer_field for answer_field in contract if answer_field.required]
     optional = [answer_field for answer_field in contract if not answer_field.required]
     skeleton = "{" + ", ".join(f'"{answer_field.name}": {answer_field.placeholder}' for answer_field in required) + "}"
-    for answer_field in optional:
-        skeleton += f' -- and, {answer_field.when}, "{answer_field.name}": {answer_field.placeholder}'
+    # ★ D10d：可选字段只在下面的字段表里讲一次，不塞进形状骨架（否则同一条规则讲两遍）。
     lines = [skeleton, "each field:"]
     for answer_field in contract:
         condition = f" ({answer_field.when})" if answer_field.when else ""
@@ -223,8 +221,8 @@ def render_prompt_contract(
     # would fail, and the sentence would be unusable anyway).
     if files is not None and files_family:
         tail = (
-            f' If this block produces files, they only land on disk through "{files.name}" '
-            f'({files.domain}) -- without it the downstream compile/test cannot run.'
+            " File deliverables only land on disk through the map above; "
+            "without it the downstream compile/test cannot run."
         )
     return (
         f"Answer with a single JSON object shaped {render_shape(contract)}. "

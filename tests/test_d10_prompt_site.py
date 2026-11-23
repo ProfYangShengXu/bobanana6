@@ -139,3 +139,21 @@ def test_first_sentence_stops_without_breaking_a_code_block() -> None:
     first = produce._first_sentence(text)
     assert "line one" in first and "line two" in first
     assert "后面不要" not in first
+
+
+# --------------------------------------------------------------------------- #
+# D10d：<delivery> 的 files 规则只讲一次
+# --------------------------------------------------------------------------- #
+
+
+def test_files_rule_is_told_once(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    system = _system(tmp_path, "d10d-delivery")
+    delivery = re.search(r"<delivery>(.*?)</delivery>", system, re.S)
+    assert delivery is not None
+    body = delivery.group(1)
+    # 只数交付段：workspace 路径里可能带测试名，不是交付规则
+    assert body.count("files") <= 3, body.count("files")
+    # 语义三条，各留一条短语
+    assert '"files"' in body
+    assert 'or "" when you already wrote that file' in body
+    assert "never re-paste a large file" in body
