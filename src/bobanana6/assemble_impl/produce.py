@@ -338,6 +338,35 @@ def tool_families(toolset: ToolSet) -> set[str]:
     return families
 
 
+#: D10b：八个入口各一行（何时用；回执要点）。只渲染**本块实际菜单**里的条目。
+_TOOL_TEACHING: dict[str, tuple[str, str]] = {
+    "read": ("读来源、自己写过的文件或上游产物", "回 identity、行窗口与 next_offset"),
+    "grep": ("按内容定位，比整份读省上下文", "回 path:line、一行上下文与剩余数"),
+    "write": ("建、覆盖或续写本块写区里的文件", "回 sha256 与 bytes，不回显正文"),
+    "edit": ("改已有文件的几行，不整份重写", "回 sha256 与改动行号"),
+    "run": ("跑脚本、测试或命令行", "回 exit_code、末尾输出与完整输出落盘路径"),
+    "check": ("交答案前先跑它，自查这一块过没过", "回 findings 与总数"),
+    "describe": ("确认我是谁、输入是什么、交付物是什么、写区在哪", "回对应字段与值"),
+    "semantics": ("遇到契约里没有的词先查它", "回概念、单位与定义"),
+}
+
+
+def tool_teaching(toolset: ToolSet) -> str:
+    """D10b：从**实际菜单**渲染“每工具一行”。
+
+    只写本块真的拿到的入口；被门控掉的（例如还没写过文件时的 `edit`）不出现。
+    legacy 菜单保留旧行为（旧名 + 新名并存），不替换成这一块。
+    """
+    if toolset.tool_menu != "short":
+        return ""
+    lines = [
+        f"- `{name}`：{_TOOL_TEACHING[name][0]}；{_TOOL_TEACHING[name][1]}"
+        for spec in toolset.specs()
+        if (name := str(getattr(spec, "name", ""))) in _TOOL_TEACHING
+    ]
+    return "\n\n# 工具怎么用\n" + "\n".join(lines) + "\n" if lines else ""
+
+
 #: ★ D8c：短菜单下提示词必须说短名 —— D4 的判据是「提示词点名的工具 ⊆ 菜单」，
 #: 旧名（``files.write`` …）已不在菜单里，继续渲染只会让每一块在启动断言处被拒。
 #: 长名先于短名（``task.upstream_all`` 在 ``task.upstream`` 之前），否则会截断。
@@ -415,6 +444,10 @@ def execution_discipline(families: set[str], menu_names: set[str] | frozenset[st
     for _name, need, section in _DISCIPLINE_SECTIONS:
         if not (need <= families) and section in text:
             text = text.replace(section, "")
+    if menu_names and not ({"edit", "files.patch"} & set(menu_names)):
+        for _name, _need, section in _DISCIPLINE_SECTIONS:
+            if _name == "patch-script" and section in text:
+                text = text.replace(section, "")
     if menu_names and "task.upstream_all" not in menu_names:
         text = text.replace(_UPSTREAM_ALL_EXAMPLE, _NO_UPSTREAM_ALL_EXAMPLE)
     return text
@@ -2198,6 +2231,12 @@ class LoopIOImpl(LoopIO):
             brief["task"] = nature
         # ★★ §形式主义-1：提示词与菜单同源 —— 这里只算一次族名，下面按它渲染。
         families = tool_families(self.toolset)
+        menu = (
+            self.toolset.specs()
+            if self.toolset.tool_menu == "short"
+            else self.toolset.servable_specs()
+        )
+        menu_names = {spec.name for spec in menu}
         head = [
             {
                 "role": "system",
@@ -2258,11 +2297,10 @@ class LoopIOImpl(LoopIO):
                     )
                     + render_prompt_contract(ANSWER_CONTRACT, files_family="files" in families)
                     + "\n</delivery>\n\n<engine>"
+                    + tool_teaching(self.toolset)
                     + block_completion_guidance(families)
                     + TOOL_USE_ENFORCEMENT_GUIDANCE
-                    + execution_discipline(
-                        families, {spec.name for spec in self.toolset.servable_specs()}
-                    )
+                    + execution_discipline(families, menu_names)
                     + "\n</engine>"
                     ),
                     short=self.toolset.tool_menu == "short",
@@ -2290,10 +2328,9 @@ class LoopIOImpl(LoopIO):
                     "content": "★ 以下是壳替你取好的输入（原文，未改动）：\n" + json.dumps(delivered, ensure_ascii=False),
                 }
             )
-        # ★ §形式主义-4①：提示词里点名的工具族，必须在本块菜单（可派发超集）里。
-        check_prompt_tools(
-            str(head[0]["content"]), {spec.name for spec in self.toolset.servable_specs()}
-        )
+        # ★ §形式主义-4①/D10b：短菜单按**实际广告**判（被门控的工具不许被点名）；
+        #   legacy 仍按可派发超集判（那一轮保留旧行为）。
+        check_prompt_tools(str(head[0]["content"]), menu_names)
         return [*head, *(dict(message) for message in state.messages)]
 
     #: 「这个键对**另一个**块不可得」——比"值不同"更强的判断：不可得就不算恒定。

@@ -242,9 +242,21 @@ def test_the_real_system_prompt_carries_the_script_rule(tmp_path: Path, monkeypa
 
     class _Client:
         def complete(self, messages, tools, max_tokens, **kw):  # type: ignore[no-untyped-def]
-            if not systems:
-                systems.append(str(messages[0].get("content", "")))
-                menus.append(list(tools))
+            systems.append(str(messages[0].get("content", "")))
+            menus.append(list(tools))
+            if len(systems) == 1:  # 先写一个文件，让 `edit` 的门打开
+                return ModelResponse(
+                    tool_calls=(
+                        {
+                            "id": "w1",
+                            "type": "function",
+                            "function": {
+                                "name": "write",
+                                "arguments": json.dumps({"path": "a.csv", "content": "obligor\nA-1\n"}),
+                            },
+                        },
+                    )
+                )
             return ModelResponse(
                 text=json.dumps(
                     {
@@ -257,8 +269,10 @@ def test_the_real_system_prompt_carries_the_script_rule(tmp_path: Path, monkeypa
             )
 
     run_task(task, client=_Client(), env={}, workspace=True)
-    system = systems[0]
-    # 新规矩在里面
+    first, system = systems[0], systems[1]
+    # D10b：没写过文件时 `edit` 不在菜单，也不许被点名
+    assert "`edit`" not in first
+    # 写过之后：新规矩在下一轮的系统提示里
     assert "脚本要落成文件，改动用 `edit`" in system
     assert "`edit`" in system
     assert "不要在命令里内联一大段代码" in system
