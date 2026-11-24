@@ -154,7 +154,10 @@ class RunRefused(RuntimeError):
     """A pre-cluster gate refused the run. ``codes`` names the exact rule(s)."""
 
     def __init__(self, gate: str, detail: str, codes: tuple[str, ...] = ()) -> None:
-        super().__init__(f"{gate}: {detail}")
+        # ★ 把规则名带进消息：只报「没通过」而不报「哪条没过」，调用方拿到的是一句
+        #   无法行动的话，得回头翻源码才知道去改什么（实测代价：一次 run 白等一轮）。
+        suffix = f" [{', '.join(codes)}]" if codes else ""
+        super().__init__(f"{gate}: {detail}{suffix}")
         self.gate = gate
         self.detail = detail
         self.codes = codes
