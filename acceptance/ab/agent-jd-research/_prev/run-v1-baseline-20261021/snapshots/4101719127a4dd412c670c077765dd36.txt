@@ -1,0 +1,162 @@
+AI Agents in LangGraph - DeepLearning.AI
+✨ New Course! Enroll in Context Engineering
+Courses
+News
+The Batch
+Andrew's Letter
+Data Points
+ML Research
+Blog
+Community
+Forum
+Attend AI Dev
+Resources
+Membership
+For Business
+Overview
+Plans & Pricing
+Learning Tracks
+Contact Us
+Membership
+For Business Overview
+Plans & Pricing
+Learning Tracks
+Contact Us
+Courses
+News The Batch
+Andrew's Letter
+Data Points
+ML Research
+Blog
+Community Forum
+Attend AI Dev
+Resources
+Membership
+For Business Overview
+Plans & Pricing
+Learning Tracks
+Contact Us
+Overview
+Course Outline
+Instructors
+All Courses
+Short Course
+AI Agents in LangGraph
+All Courses
+Short Course
+AI Agents in LangGraph
+Intermediate 1h42m
+AI Agents in LangGraph
+Instructors : Harrison Chase, Rotem Weiss
+Earn an accomplishment with PRO · Updated Oct 12, 2026
+Enroll for Free
+Intermediate
+1h42m
+9 Video Lessons
+6 Code Examples
+1 Graded Assignment PRO
+Earn an accomplishment with PRO
+Updated Oct 12, 2026
+Instructors: Harrison Chase, Rotem Weiss
+LangChain Tavily
+Learn more about Membership PRO Plan
+Enroll for Free
+What you'll learn
+Learn about LangGraph’s components and how they enable the development, debugging, and maintenance of AI agents.
+Integrate agentic search capabilities to enhance agent knowledge and performance.
+Learn directly from LangChain founder Harrison Chase and Tavily founder Rotem Weiss.
+About this course
+LangChain, a popular open source framework for building LLM applications, recently introduced LangGraph. This extension allows developers to create highly controllable agents.
+In this course you will learn to build an agent from scratch using Python and an LLM, and then you will rebuild it using LangGraph, learning about its components and how to combine them to build flow-based applications.
+Additionally, you will learn about agentic search, which returns multiple answers in an agent-friendly format, enhancing the agent’s built-in knowledge. This course will show you how to use agentic search in your applications to provide better data for agents to enhance their output.
+In detail:
+Build an agent from scratch, and understand the division of tasks between the LLM and the code around the LLM.
+Implement the agent you built using LangGraph.
+Learn how agentic search retrieves multiple answers in a predictable format, unlike traditional search engines that return links.
+Implement persistence in agents, enabling state management across multiple threads, conversation switching, and the ability to reload previous states.
+Incorporate human-in-the-loop into agent systems.
+Develop an agent for essay writing, replicating the workflow of a researcher working on this task.
+Start building more controllable agents using LangGraph!
+Who should join?
+If you have intermediate Python knowledge and want to learn how to create more controllable agents using the LangGraph open source framework, this course is for you.
+Course Outline
+9 Lessons・ 6 Code Examples
+Introduction
+Video
+・
+6m
+Build an Agent from Scratch
+Video with Code Example
+・
+12m
+LangGraph Components
+Video with Code Example
+・
+19m
+Agentic Search Tools
+Video with Code Example
+・
+5m
+Persistence and Streaming
+Video with Code Example
+・
+9m
+Human in the loop
+Video with Code Example
+・
+14m
+Essay Writer
+Video with Code Example
+・
+18m
+LangChain Resources
+Video
+・
+2m
+Conclusion
+Video
+・
+4m
+Quiz
+Graded ・Quiz
+・
+10m
+Elevate your learning experience with Pro
+Upgrade to Pro and gain unlimited accomplishments on your resume
+Learn More
+Instructors
+Harrison Chase
+Co-Founder and CEO of LangChain
+Rotem Weiss
+Co-founder and CEO of Tavily
+AI Agents in LangGraph
+Intermediate
+1h42m
+9 Video Lessons
+6 Code Examples
+1 Graded Assignment PRO
+Earn an accomplishment with PRO
+Updated Oct 12, 2026
+Instructors: Harrison Chase, Rotem Weiss
+LangChain Tavily
+Learn more about Membership PRO Plan
+Enroll for Free
+Course access is free for a limited time during the DeepLearning.AI learning platform beta!
+Enroll for Free
+Want to learn more about Generative AI?
+Keep learning with updates on curated AI news, courses, and events, as well as Andrew’s thoughts from DeepLearning.AI!
+Enroll for Free
+Courses
+The Batch
+Community
+Careers
+About
+Contact
+Help
+Get the mobile app
+Terms of Use Privacy Policy
+Choose Your Plan
+Planning for more users?
+Team Plan
+Learn More Keep Current Plan
+close

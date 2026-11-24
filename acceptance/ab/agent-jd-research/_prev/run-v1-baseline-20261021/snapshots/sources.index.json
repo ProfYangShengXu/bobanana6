@@ -1,0 +1,205 @@
+{
+  "hunt-compare": {
+    "backend": "",
+    "body": "01d7f65c416075eb51441fb56dae0a3c.txt",
+    "captured_at": "2026-10-20T21:17:58.319606+08:00",
+    "degraded": "False",
+    "source_kind": "research"
+  },
+  "hunt-compare:1": {
+    "backend": "",
+    "body": "d10c95cebb9a9e515bfddd9514286e26.txt",
+    "captured_at": "2026-10-20T21:17:58.319606+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-compare:2": {
+    "backend": "",
+    "body": "b6808bbce35e19d5e9e486d9c2ac2b69.txt",
+    "captured_at": "2026-10-20T21:17:58.319606+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-compare:3": {
+    "backend": "",
+    "body": "7ec5c9395d9e21a15e41a7df96ca5afd.txt",
+    "captured_at": "2026-10-20T21:17:58.319606+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-interview": {
+    "backend": "",
+    "body": "3c71c1ae7aa44f34f28439c271a3aeec.txt",
+    "captured_at": "2026-10-20T21:17:58.319606+08:00",
+    "degraded": "False",
+    "source_kind": "research"
+  },
+  "hunt-interview:1": {
+    "backend": "",
+    "body": "0dbe1e2c88592261afe6b52dadb898a7.txt",
+    "captured_at": "2026-10-20T21:17:58.319606+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-interview:2": {
+    "backend": "",
+    "body": "ca102bd918d0f2c7a07616bae2c2c392.txt",
+    "captured_at": "2026-10-20T21:17:58.319606+08:00",
+    "degraded": "False",
+    "source_kind": "T4"
+  },
+  "hunt-interview:3": {
+    "backend": "",
+    "body": "3cb011227a43609693d1263d161cdb41.txt",
+    "captured_at": "2026-10-20T21:17:58.319606+08:00",
+    "degraded": "False",
+    "source_kind": "T4"
+  },
+  "hunt-interview:4": {
+    "backend": "",
+    "body": "844f3cd27fafa068fe0013bab08b3fa5.txt",
+    "captured_at": "2026-10-20T21:17:58.319606+08:00",
+    "degraded": "False",
+    "source_kind": "T4"
+  },
+  "hunt-interview:5": {
+    "backend": "",
+    "body": "8fc283bd5af071f92b09ead7e0e39f90.txt",
+    "captured_at": "2026-10-20T21:17:58.319606+08:00",
+    "degraded": "False",
+    "source_kind": "T4"
+  },
+  "hunt-interview:6": {
+    "backend": "",
+    "body": "da9cd4a6fa0b1f9977b81527d446a01c.txt",
+    "captured_at": "2026-10-20T21:17:58.319606+08:00",
+    "degraded": "False",
+    "source_kind": "T4"
+  },
+  "hunt-interview:7": {
+    "backend": "",
+    "body": "2eb87843b5dd7ed72d430f87910839db.txt",
+    "captured_at": "2026-10-20T21:17:58.319606+08:00",
+    "degraded": "False",
+    "source_kind": "T4"
+  },
+  "hunt-jd": {
+    "backend": "",
+    "body": "4ceb1cf66e896bbcd7616a99205d0d49.txt",
+    "captured_at": "2026-10-20T21:17:58.319606+08:00",
+    "degraded": "False",
+    "source_kind": "research"
+  },
+  "hunt-jd:1": {
+    "backend": "",
+    "body": "69e7a72f23206dc91ec3570b77f76beb.txt",
+    "captured_at": "2026-10-20T21:17:58.319606+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-jd:2": {
+    "backend": "",
+    "body": "311702c4ab5d3a3a503bee724ed22b7a.txt",
+    "captured_at": "2026-10-20T21:17:58.319606+08:00",
+    "degraded": "False",
+    "source_kind": "T4"
+  },
+  "hunt-jd:3": {
+    "backend": "",
+    "body": "2e87c061dfacf0af3f2073f3dfc10148.txt",
+    "captured_at": "2026-10-20T21:17:58.319606+08:00",
+    "degraded": "False",
+    "source_kind": "T4"
+  },
+  "hunt-jd:4": {
+    "backend": "",
+    "body": "e60a10bdfea7fc08392270554b9f5b6d.txt",
+    "captured_at": "2026-10-20T21:17:58.319606+08:00",
+    "degraded": "False",
+    "source_kind": "T4"
+  },
+  "hunt-path": {
+    "backend": "",
+    "body": "f6eecc5e6c637c3f59e6d70022f75568.txt",
+    "captured_at": "2026-10-20T21:17:58.319606+08:00",
+    "degraded": "False",
+    "source_kind": "research"
+  },
+  "hunt-path:1": {
+    "backend": "",
+    "body": "e756ac1d69817dbcadf1221664eba284.txt",
+    "captured_at": "2026-10-20T21:17:58.319606+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-path:2": {
+    "backend": "",
+    "body": "4101719127a4dd412c670c077765dd36.txt",
+    "captured_at": "2026-10-20T21:17:58.319606+08:00",
+    "degraded": "False",
+    "source_kind": "T4"
+  },
+  "hunt-path:3": {
+    "backend": "",
+    "body": "f0beb3ace56e7845f14d76aa9bd9f9ba.txt",
+    "captured_at": "2026-10-20T21:17:58.319606+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-path:4": {
+    "backend": "",
+    "body": "667f2fdd0488664d9287054ef2c5eef5.txt",
+    "captured_at": "2026-10-20T21:17:58.319606+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-path:5": {
+    "backend": "",
+    "body": "221542288ad95c231e667fba7d317a08.txt",
+    "captured_at": "2026-10-20T21:17:58.319606+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-path:6": {
+    "backend": "",
+    "body": "683dcb313ab918f6d75a61aa8b5906e1.txt",
+    "captured_at": "2026-10-20T21:17:58.319606+08:00",
+    "degraded": "False",
+    "source_kind": "T4"
+  },
+  "hunt-tooling": {
+    "backend": "",
+    "body": "5ee75c7150cdab74b213ea226589a76d.txt",
+    "captured_at": "2026-10-20T21:17:58.319606+08:00",
+    "degraded": "False",
+    "source_kind": "research"
+  },
+  "hunt-tooling:1": {
+    "backend": "",
+    "body": "d10c95cebb9a9e515bfddd9514286e26.txt",
+    "captured_at": "2026-10-20T21:17:58.319606+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-tooling:2": {
+    "backend": "",
+    "body": "b6808bbce35e19d5e9e486d9c2ac2b69.txt",
+    "captured_at": "2026-10-20T21:17:58.319606+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-tooling:3": {
+    "backend": "",
+    "body": "bd8cf7d6c4960012689c3ca7332f9668.txt",
+    "captured_at": "2026-10-20T21:17:58.319606+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "instruction": {
+    "backend": "",
+    "body": "685b57fcedea6bb36bac80c7bc0fcc4c.md",
+    "captured_at": "2026-10-20T21:17:58.319606+08:00",
+    "degraded": "False",
+    "source_kind": "file"
+  }
+}

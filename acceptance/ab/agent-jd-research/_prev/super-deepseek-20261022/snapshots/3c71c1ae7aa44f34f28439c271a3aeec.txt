@@ -1,0 +1,27 @@
+# 检索清单：AI Agent 岗与 LLM 应用岗的真实面经与面试考点：会问什么、答到什么深度算过
+
+问题：AI Agent 岗与 LLM 应用岗的真实面经与面试考点：会问什么、答到什么深度算过
+种子（起点，不构成范围）：https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E5%AD%97%E8%8A%82%E8%B7%B3%E5%8A%A8/%E7%9C%9F%E5%AE%9E%E9%9D%A2%E7%BB%8F-%E7%89%9B%E5%AE%A2%E5%AE%9E%E5%BD%95.md, https://notes.kamacoder.com/interview/llm/20260506bytedance.html
+
+共找到 7 份材料：
+
+| ref | 信任层 | 走的后端 | 降级 | 地址 |
+| --- | --- | --- | --- | --- |
+| hunt-interview:1 | T3 | direct | 否 | https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E5%AD%97%E8%8A%82%E8%B7%B3%E5%8A%A8/%E7%9C%9F%E5%AE%9E%E9%9D%A2%E7%BB%8F-%E7%89%9B%E5%AE%A2%E5%AE%9E%E5%BD%95.md |
+| hunt-interview:2 | T4 | direct+html2text | 否 | https://notes.kamacoder.com/interview/llm/20260506bytedance.html |
+| hunt-interview:3 | T4 | direct+html2text | 否 | https://www.nowcoder.com/feed/main/detail/5b4751ec41104a40b513738125a03ffd |
+| hunt-interview:4 | T4 | direct+html2text | 否 | https://notes.kamacoder.com/interview/llm/agent_hallucination_control_interview.html |
+| hunt-interview:5 | T4 | direct+html2text | 否 | https://notes.kamacoder.com/interview/llm/agent_hybrid_routing_interview.html |
+| hunt-interview:6 | T4 | direct+html2text | 否 | https://notes.kamacoder.com/interview/llm/agent_interview.html |
+| hunt-interview:7 | T4 | direct+html2text | 否 | https://notes.kamacoder.com/interview/llm/agent_skill_interview.html |
+
+信任层：T1 官方文档/API · T2 论文/官方博客 · T3 社区 · T4 不知名博客/聚合站（只当线索）。
+
+## 需要登录态（没有自己去抓）
+
+- `https://www.nowcoder.com/feed/main/detail/d31969d954a94f1cb1bb06abc3196fe9`（jina）
+
+## 没取到的（具名，不是空内容）
+
+- `https://www.nowcoder.com/feed/main/detail/d31969d954a94f1cb1bb06abc3196fe9`: no backend could read 'https://www.nowcoder.com/feed/main/detail/d31969d954a94f1cb1bb06abc3196fe9' -- direct: empty (local conversion yielded only 46 visible chars (< 200)); jina: needs_login (HTTP 401)
+

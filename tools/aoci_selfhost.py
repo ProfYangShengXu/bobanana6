@@ -114,6 +114,99 @@ def _read_head(path: Path, cap: int) -> str:
     return text
 
 
+def _as_int(value: Any) -> int | None:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def apply_file_limit(batch: dict[str, Any], limit: int) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Truncate a machine batch for a debug authoring run.
+
+    The receipt is the source of truth for the limited run: `included` is the
+    truncated candidate count (not the machine summary's count), and `remaining`
+    is derived from the same logical plan. A truncated batch is never a complete
+    machine batch, so the caller must not submit it.
+    """
+    candidates = [candidate for candidate in (batch.get("candidates") or []) if isinstance(candidate, dict)]
+    limited = candidates[: max(0, limit)]
+    summary = dict(batch.get("authoring_batch") or {})
+    included_before = _as_int(summary.get("included"))
+    remaining_before = _as_int(summary.get("remaining"))
+    total = _as_int(summary.get("total_targets"))
+    if remaining_before is None:
+        remaining_after = None
+    elif total is not None and included_before is not None:
+        # covered = total - included - remaining; skipping candidates keeps them pending
+        remaining_after = max(0, total - (total - included_before - remaining_before) - len(limited))
+    elif total is not None:
+        remaining_after = max(0, total - len(limited))
+    else:
+        remaining_after = max(0, (included_before or 0) + remaining_before - len(limited))
+    summary["included"] = len(limited)
+    if remaining_after is not None:
+        summary["remaining"] = remaining_after
+    summary["complete_candidate_set_for_current_batch"] = False
+    limited_batch = dict(batch)
+    limited_batch["candidates"] = limited
+    limited_batch["authoring_batch"] = summary
+    receipt = {
+        "truncated": True,
+        "limit_files": limit,
+        "candidates_before": len(candidates),
+        "candidates_after": len(limited),
+        "included": len(limited),
+        "remaining": remaining_after,
+    }
+    return limited_batch, receipt
+
+
+def derive_remaining(*, total: int | None, included: int, remaining_before: int | None, accepted: int) -> int | None:
+    """Remaining sources after `accepted` of this batch were authored.
+
+    `summary.remaining` describes the state after the *whole* machine batch, so
+    copying it makes every reading look frozen. Deriving from `accepted` keeps
+    the arithmetic on the same plan: covered = total - included - remaining_before.
+    """
+    if remaining_before is None:
+        return None
+    if total is not None:
+        covered_before = max(0, total - included - remaining_before)
+        return max(0, total - covered_before - accepted)
+    return max(0, included + remaining_before - accepted)
+
+
+def parse_submit_result(output: str) -> dict[str, Any] | None:
+    """Decode the JSON object aoci_mcp prints before its human-readable lines."""
+    try:
+        result, _end = json.JSONDecoder().raw_decode(output.lstrip())
+    except (json.JSONDecodeError, AttributeError):
+        return None
+    return result if isinstance(result, dict) else None
+
+
+def submit_succeeded(result: dict[str, Any] | None, returncode: int) -> tuple[bool, str]:
+    """A submit only succeeded when AOCI actually applied entries.
+
+    aoci_mcp exits 0 when `repair_required` is false, even if the tool returned
+    `status=stopped, applied=0` (e.g. code_candidate_batch_incomplete). Treating
+    that as success silently loses the whole batch.
+    """
+    if returncode != 0:
+        return False, f"aoci_mcp rc={returncode}"
+    if not isinstance(result, dict):
+        return False, "aoci_update_entry returned no JSON object"
+    status = str(result.get("status") or "")
+    applied = _as_int(result.get("applied")) or 0
+    findings = [str(item.get("code")) for item in (result.get("findings") or []) if isinstance(item, dict)]
+    if status == "stopped":
+        return False, f"aoci_update_entry stopped (applied={applied}, findings={findings})"
+    if applied <= 0:
+        return False, f"aoci_update_entry applied no entries (status={status!r}, findings={findings})"
+    return True, ""
+
+
 def chunk_candidates(candidates: list[dict[str, Any]], *, chars: int, files: int) -> list[list[dict[str, Any]]]:
     """Split a machine batch into balanced chunks.
 
@@ -173,15 +266,21 @@ def render_materials(chunk: list[dict[str, Any]], number: int, total: int) -> st
 
 def render_contract(*, number: int, count: int, materials: Path, only: str, tags: Path) -> str:
     template = CONTRACT_TEMPLATE.read_text(encoding="utf-8")
+    # Windows 路径带反斜杠，直接塞进 YAML 双引号会被当成转义序列
+    # （C:\\Users → \\U 要求 8 位十六进制）→ task.yaml 解析失败、chunk 起不来。
+    # 统一走正斜杠：Windows 的 argv 解析接受 C:/a/b，YAML 也不需要转义。
+    def _posix(value: object) -> str:
+        return value.as_posix() if isinstance(value, Path) else str(value)
+
     replacements = {
         "__N__": str(number),
         "__K__": str(count),
-        "__MATERIALS__": str(materials),
-        "__PY__": str(PY),
-        "__CHECK__": str(CHECK),
-        "__BATCH__": str(BATCH_FILE),
+        "__MATERIALS__": _posix(materials),
+        "__PY__": _posix(PY),
+        "__CHECK__": _posix(CHECK),
+        "__BATCH__": _posix(BATCH_FILE),
         "__ONLY__": only,
-        "__TAGS__": str(tags),
+        "__TAGS__": _posix(tags),
     }
     for key, value in replacements.items():
         template = template.replace(key, value)
@@ -417,16 +516,24 @@ def load_completed_entries(batch_dir: Path, candidates: list[dict[str, Any]]) ->
     return found if ok else {}
 
 
-def process_batch(number: int, *, chars: int, files: int, dry_run: bool) -> dict[str, Any]:
-    batch = json.loads(BATCH_FILE.read_text(encoding="utf-8"))
+def process_batch(
+    number: int,
+    *,
+    chars: int,
+    files: int,
+    dry_run: bool,
+    allow_submit: bool = True,
+    batch_override: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    batch = batch_override if batch_override is not None else json.loads(BATCH_FILE.read_text(encoding="utf-8"))
     summary = batch.get("authoring_batch") or {}
     candidates = [candidate for candidate in (batch.get("candidates") or []) if isinstance(candidate, dict)]
     identity = str(summary.get("batch_identity") or "")
     reading: dict[str, Any] = {
         "batch": number,
         "batch_identity": identity,
-        "included": summary.get("included"),
-        "remaining": summary.get("remaining"),
+        "included": len(candidates),
+        "remaining": None,
         "chunks": 0,
         "accepted": 0,
         "requests": 0,
@@ -503,11 +610,19 @@ def process_batch(number: int, *, chars: int, files: int, dry_run: bool) -> dict
         encoding="utf-8",
     )
     reading["accepted"] = len(final_entries)
+    reading["remaining"] = derive_remaining(
+        total=_as_int(summary.get("total_targets")),
+        included=len(candidates),
+        remaining_before=_as_int(summary.get("remaining")),
+        accepted=len(final_entries),
+    )
     reading["entries_file"] = str(entries_file)
     reading["complete"] = len(final_entries) == len(candidates)
 
-    if dry_run or not reading["complete"]:
+    if dry_run or not reading["complete"] or not allow_submit:
         reading["submitted"] = False
+        if not allow_submit:
+            reading["submitted_reason"] = "truncated batch is not a complete machine batch"
         return reading
 
     # submit once, then at most one repair of the same full batch
@@ -519,9 +634,18 @@ def process_batch(number: int, *, chars: int, files: int, dry_run: bool) -> dict
         )
         output = (completed.stdout + completed.stderr).strip()
         (batch_dir / f"submit-{repair_round}.out").write_text(output, encoding="utf-8")
+        result = parse_submit_result(output)
+        ok, reason = submit_succeeded(result, completed.returncode)
         reading["submit_rc"] = completed.returncode
-        reading["submitted"] = completed.returncode == 0
-        if completed.returncode == 0:
+        reading["submit_status"] = (result or {}).get("status")
+        reading["submit_attempted"] = (result or {}).get("attempted")
+        reading["submit_applied"] = (result or {}).get("applied")
+        reading["submitted"] = ok
+        if ok:
+            reading["submit_error"] = ""
+            break
+        reading["submit_error"] = reason
+        if (result or {}).get("status") == "stopped":
             break
         if "repair_required" not in output and "repair" not in output.lower():
             break
@@ -597,12 +721,42 @@ def main(argv: list[str] | None = None) -> int:
             break
         state["batch"] += 1
         number = state["batch"]
-        print(f"=== batch {number}: included={summary.get('included')} remaining={summary.get('remaining')} ===")
+        limit_receipt = None
+        batch_override = None
         if args.limit_files:
-            limited = {"candidates": (batch.get("candidates") or [])[: args.limit_files], **{k: v for k, v in batch.items() if k != "candidates"}}
-            BATCH_FILE.write_text(json.dumps(limited, ensure_ascii=False, indent=2), encoding="utf-8")
-        reading = process_batch(number, chars=args.chunk_chars, files=args.files_per_chunk, dry_run=args.dry_run)
+            batch_override, limit_receipt = apply_file_limit(batch, args.limit_files)
+            summary = batch_override.get("authoring_batch") or {}
+        print(f"=== batch {number}: included={summary.get('included')} remaining={summary.get('remaining')} ===")
+        reading = process_batch(
+            number,
+            chars=args.chunk_chars,
+            files=args.files_per_chunk,
+            dry_run=args.dry_run,
+            allow_submit=limit_receipt is None,
+            batch_override=batch_override,
+        )
+        if limit_receipt:
+            reading.update(limit_receipt)
+            append_ledger(reading)
+            print(json.dumps({key: reading.get(key) for key in (
+                "batch", "included", "remaining", "accepted", "truncated", "candidates_before",
+                "candidates_after",
+            )}, ensure_ascii=False))
+            print(
+                "limited authoring run: full batch left in .aoci/batch.json and NOT submitted "
+                f"({limit_receipt['candidates_after']}/{limit_receipt['candidates_before']} candidates)",
+                file=sys.stderr,
+            )
+            return 0
         if not args.dry_run:
+            if reading.get("complete") and not reading.get("submitted"):
+                append_ledger(reading)
+                print(f"SUBMIT FAILED: {reading.get('submit_error')}", file=sys.stderr)
+                print(
+                    f"batch {number} left in .aoci/batch.json for inspection; nothing was applied",
+                    file=sys.stderr,
+                )
+                return 2
             check = aoci_check()
             reading["check_exit"] = check.get("exit_code")
             reading["check_findings"] = len(check.get("findings") or [])

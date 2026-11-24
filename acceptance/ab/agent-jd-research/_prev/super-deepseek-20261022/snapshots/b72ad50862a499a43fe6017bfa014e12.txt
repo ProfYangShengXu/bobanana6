@@ -1,0 +1,16 @@
+# 检索清单：AI Agent 岗系统设计题的考法与答题框架，以及跨公司通用的核心概念与 2025/2026 高频新题
+
+问题：AI Agent 岗系统设计题的考法与答题框架，以及跨公司通用的核心概念与 2025/2026 高频新题
+种子（起点，不构成范围）：https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E9%80%9A%E7%94%A8%E7%9F%A5%E8%AF%86/%E7%B3%BB%E7%BB%9F%E8%AE%BE%E8%AE%A1%E9%9D%A2%E8%AF%95%E9%A2%98-%E8%BF%9B%E9%98%B6%E7%AF%87.md, https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E9%80%9A%E7%94%A8%E7%9F%A5%E8%AF%86/%E6%A0%B8%E5%BF%83%E6%A6%82%E5%BF%B5%E8%AF%A6%E8%A7%A3%E4%B8%8E%E5%8F%82%E8%80%83%E7%AD%94%E6%A1%88.md, https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E9%80%9A%E7%94%A8%E7%9F%A5%E8%AF%86/%E9%AB%98%E9%A2%91%E9%9D%A2%E8%AF%95%E6%96%B0%E9%A2%98-2025.md, https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E9%80%9A%E7%94%A8%E7%9F%A5%E8%AF%86/%E6%8A%80%E6%9C%AF%E7%9F%A5%E8%AF%86%E7%82%B9%E6%B1%87%E6%80%BB.md
+
+共找到 4 份材料：
+
+| ref | 信任层 | 走的后端 | 降级 | 地址 |
+| --- | --- | --- | --- | --- |
+| hunt-general:1 | T3 | direct | 否 | https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E9%80%9A%E7%94%A8%E7%9F%A5%E8%AF%86/%E7%B3%BB%E7%BB%9F%E8%AE%BE%E8%AE%A1%E9%9D%A2%E8%AF%95%E9%A2%98-%E8%BF%9B%E9%98%B6%E7%AF%87.md |
+| hunt-general:2 | T3 | direct | 否 | https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E9%80%9A%E7%94%A8%E7%9F%A5%E8%AF%86/%E6%A0%B8%E5%BF%83%E6%A6%82%E5%BF%B5%E8%AF%A6%E8%A7%A3%E4%B8%8E%E5%8F%82%E8%80%83%E7%AD%94%E6%A1%88.md |
+| hunt-general:3 | T3 | direct | 否 | https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E9%80%9A%E7%94%A8%E7%9F%A5%E8%AF%86/%E9%AB%98%E9%A2%91%E9%9D%A2%E8%AF%95%E6%96%B0%E9%A2%98-2025.md |
+| hunt-general:4 | T3 | direct | 否 | https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E9%80%9A%E7%94%A8%E7%9F%A5%E8%AF%86/%E6%8A%80%E6%9C%AF%E7%9F%A5%E8%AF%86%E7%82%B9%E6%B1%87%E6%80%BB.md |
+
+信任层：T1 官方文档/API · T2 论文/官方博客 · T3 社区 · T4 不知名博客/聚合站（只当线索）。
+

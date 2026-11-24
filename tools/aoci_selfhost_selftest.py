@@ -9,11 +9,65 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(REPO)]
 
-from tools.aoci_selfhost import chunk_candidates  # noqa: E402
+from tools.aoci_selfhost import (  # noqa: E402
+    apply_file_limit,
+    chunk_candidates,
+    derive_remaining,
+    parse_submit_result,
+    submit_succeeded,
+)
 
 
 def _candidates(paths: list[str]) -> list[dict[str, str]]:
     return [{"path": path, "object_ref": f"code:{path}", "source_sha256": "x"} for path in paths]
+
+
+def _batch(count: int = 33, total: int = 199, remaining: int = 166) -> dict:
+    return {
+        "authoring_batch": {"included": count, "remaining": remaining, "total_targets": total},
+        "candidates": _candidates([f"file-{index}.py" for index in range(count)]),
+    }
+
+
+def _check_bookkeeping() -> None:
+    # --limit-files: the receipt must use the truncated candidate count, and a
+    # truncated batch must never look like a complete machine batch.
+    batch = _batch()
+    limited, receipt = apply_file_limit(batch, 2)
+    assert receipt == {
+        "truncated": True,
+        "limit_files": 2,
+        "candidates_before": 33,
+        "candidates_after": 2,
+        "included": 2,
+        "remaining": 197,
+    }, receipt
+    assert len(limited["candidates"]) == 2
+    assert limited["authoring_batch"]["included"] == 2
+    assert limited["authoring_batch"]["remaining"] == 197
+    assert limited["authoring_batch"]["complete_candidate_set_for_current_batch"] is False
+    # the original machine batch is untouched
+    assert len(batch["candidates"]) == 33
+    assert batch["authoring_batch"]["included"] == 33
+
+    # remaining must follow accepted, not the frozen summary.remaining
+    assert derive_remaining(total=199, included=33, remaining_before=166, accepted=33) == 166
+    assert derive_remaining(total=199, included=33, remaining_before=166, accepted=2) == 197
+    assert derive_remaining(total=199, included=31, remaining_before=166, accepted=31) == 166
+    assert derive_remaining(total=None, included=31, remaining_before=166, accepted=10) == 187
+
+    # submit success: rc=0 is not enough; stopped/applied=0 must fail loudly
+    stopped = (
+        '{\n  "status": "stopped",\n  "attempted": 31,\n  "applied": 0,\n'
+        '  "findings": [{"code": "code_candidate_batch_incomplete"}]\n}\n'
+        'status           : stopped\nrepair_required  : False\n'
+    )
+    parsed = parse_submit_result(stopped)
+    assert parsed is not None and parsed["status"] == "stopped", parsed
+    assert submit_succeeded(parsed, 0)[0] is False
+    assert submit_succeeded({"status": "applied", "applied": 0}, 0)[0] is False
+    assert submit_succeeded({"status": "applied", "applied": 33}, 0)[0] is True
+    assert submit_succeeded({"status": "applied", "applied": 33}, 1)[0] is False
 
 
 def main() -> int:
@@ -40,6 +94,8 @@ def main() -> int:
     twenty_chunks = chunk_candidates(twenty, chars=100000, files=5)
     assert len(twenty_chunks) == 4, [len(c) for c in twenty_chunks]
     assert all(len(chunk) == 5 for chunk in twenty_chunks)
+
+    _check_bookkeeping()
 
     print("CHUNK_SELFTEST_OK")
     return 0

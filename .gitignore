@@ -64,3 +64,7 @@ examples/_run/
 
 # 现场记录层：每次 run 的 .bb6/trace 落在 workspace 里，不是产物、不入库
 .bb6/
+
+# AOCI agent host integration (machine-bound; do not commit)
+.codex/config.toml
+.codex/config.toml.backup.*

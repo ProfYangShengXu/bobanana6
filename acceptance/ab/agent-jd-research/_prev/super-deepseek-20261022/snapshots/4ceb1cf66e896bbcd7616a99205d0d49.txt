@@ -1,0 +1,28 @@
+# 检索清单：2026 年大厂（字节/腾讯/阿里/百度/美团/快手/小红书/华为）AI Agent 岗与 LLM 应用岗的招聘要求、技能栈与职级
+
+问题：2026 年大厂（字节/腾讯/阿里/百度/美团/快手/小红书/华为）AI Agent 岗与 LLM 应用岗的招聘要求、技能栈与职级
+种子（起点，不构成范围）：https://raw.githubusercontent.com/harrisliangsu/ai-agent-engineer-handbook/main/interview-prep/jd-requirements.md
+
+共找到 4 份材料：
+
+| ref | 信任层 | 走的后端 | 降级 | 地址 |
+| --- | --- | --- | --- | --- |
+| hunt-jd:1 | T3 | direct | 否 | https://raw.githubusercontent.com/harrisliangsu/ai-agent-engineer-handbook/main/interview-prep/jd-requirements.md |
+| hunt-jd:2 | T4 | direct+html2text | 否 | https://agentic-engineering-jobs.com/langchain-job-market-2026 |
+| hunt-jd:3 | T4 | direct+html2text | 否 | https://blog.csdn.net/2401_85343303/article/details/156735755 |
+| hunt-jd:4 | T4 | direct+html2text | 否 | https://blog.csdn.net/c9Yv2cf9I06K2A9E/article/details/135053896 |
+
+信任层：T1 官方文档/API · T2 论文/官方博客 · T3 社区 · T4 不知名博客/聚合站（只当线索）。
+
+## 需要登录态（没有自己去抓）
+
+- `https://blog.csdn.net/c9yv2cf9i06k2a9e/article/details/137574967`（jina）
+- `https://career.nankai.edu.cn/correcruit/content/id/99919.html`（jina）
+
+## 没取到的（具名，不是空内容）
+
+- `https://blog.csdn.net/c9yv2cf9i06k2a9e/article/details/137574967`: no backend could read 'https://blog.csdn.net/c9yv2cf9i06k2a9e/article/details/137574967' -- direct: unavailable (HTTP 521); jina: needs_login (HTTP 401)
+- `https://blog.csdn.net/c9yv2cf9i06k2a9e/article/details/145331986`: no backend could read 'https://blog.csdn.net/c9yv2cf9i06k2a9e/article/details/145331986' -- direct: unavailable (circuit open for this host in this hunt); jina: unavailable (circuit open for this host in this hunt)
+- `https://blog.csdn.net/m0_59162248/article/details/149967708`: no backend could read 'https://blog.csdn.net/m0_59162248/article/details/149967708' -- direct: unavailable (circuit open for this host in this hunt); jina: unavailable (circuit open for this host in this hunt)
+- `https://career.nankai.edu.cn/correcruit/content/id/99919.html`: no backend could read 'https://career.nankai.edu.cn/correcruit/content/id/99919.html' -- direct: empty (local conversion yielded only 34 visible chars (< 200)); jina: needs_login (HTTP 401)
+

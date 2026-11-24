@@ -1,0 +1,1 @@
+ref: hunt-projects:3 lines 272-928 (657 lines, full window captured). Index of citable coordinates (source line | verbatim fragment | what it establishes). Structure: §3.2 MemorySystem -> §3.3 Guardrails -> §3.4 Observability -> §3.5 Fallback/Retry/CircuitBreaker -> §3.6 CostController -> §3.7 ProductionAgent main loop.

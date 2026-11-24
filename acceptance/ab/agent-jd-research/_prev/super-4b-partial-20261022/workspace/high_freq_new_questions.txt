@@ -1,0 +1,33 @@
+# Hunt-general:3 高频新题 - lines 1-42
+
+190|Context Engineering vs Prompt Engineering
+190|Context Engineering: 动态组装上下文（每次请求根据用户需求变化）
+190|Prompt Engineering: 静态优化的输入模板
+190|2）动态性——Context 是动态的，Prompt 是静态的
+
+200|MCP 协议架构与工作流程
+200|Host（宿主应用，如 Claude Desktop）
+200|Client（运行在 Host 中的 MCP 客户端）
+200|Server（暴露具体能力的服务端）
+200|3 部分组件 + SSO/Session 机制
+
+300|Agent Harness（驾驭层）设计要点
+300|状态管理三要素：
+300|  1. Conversation State（对话状态）
+300|  2. Task State（任务执行进度）
+300|  3. World State（世界状态快照）
+300|Loop Control（循环控制）
+300|  - 最大迭代次数限制
+300|  - 超时机制
+300|  - 失败条件检查
+300|Context Decay 处理（上下文衰减）
+300|  随对话变长，早期信息被逐步压缩
+300|Checkpoint & Recovery（检查点与恢复）
+300|  定期保存状态快照
+300|  Agent 异常中断后可恢复
+
+320|跨模型兼容 Agent 系统设计
+320|解决一个 Prompt/架构跑多个模型时的问题
+320|核心：同一 Prompt + 相同工具 → 不同模型输出
+320|挑战：不同模型风格差异
+320|解决方案：统一 Prompt 设计 + 后处理标准化

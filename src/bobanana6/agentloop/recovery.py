@@ -149,7 +149,11 @@ def reflect_message(
         parts.append(f"Observed detail: {detail}.")
     if taint_hint:
         parts.append(taint_hint)
-    parts.append("Use that to change your approach; do not repeat the same input unchanged.")
+    parts.append(
+        "Before acting again, write: (1) what you already tried, "
+        "(2) at least two directions you have NOT tried, (3) the command that tests each. "
+        "Then act. Do not repeat the same input unchanged."
+    )
     return " ".join(parts)
 
 

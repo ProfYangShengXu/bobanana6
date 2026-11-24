@@ -1,0 +1,387 @@
+baidu3:79	> - 建议客观评价，不要一味吹捧也不要贬低
+baidu3:80	
+baidu3:81	**Q5：当前大模型还存在什么问题？**
+baidu3:82	> 回答思路：
+baidu3:83	> - 幻觉：仍然无法完全消除
+baidu3:84	> - 推理能力：复杂逻辑和数学推理仍有挑战
+baidu3:85	> - 成本：大规模部署的计算成本高
+baidu3:86	> - 实时性：训练数据有截止日期
+baidu3:87	> - 安全：越狱攻击、偏见问题
+baidu3:88	> - 评估：缺乏统一可靠的评估标准
+baidu3:89	
+baidu3:90	### 三面（总监面，40分钟）
+baidu3:91	
+baidu3:92	**Q1：你能给团队带来什么贡献？**
+baidu3:93	> 回答思路：技术层面（RAG系统经验+微调经验），协作层面（良好的沟通和文档能力），成长层面（自驱力强、持续学习）。
+baidu3:94	
+baidu3:95	**Q2：你怎么看大模型行业的未来？百度在其中的位置？**
+baidu3:96	> 回答思路：大模型会逐步向Agent化、多模态、端侧部署发展。百度有搜索数据和AI积累的先发优势，文心大模型在中文场景有竞争力。
+baidu3:97	
+baidu3:98	**Q3：最近读了什么论文？**
+baidu3:99	> 回答思路：讲了最近读的一篇关于Self-Play的论文，解释了核心idea和实验结论。
+baidu3:100	
+baidu3:101	**面试体验：**
+baidu3:102	百度面试基础理论考察非常深入，特别是Transformer和RLHF相关的知识。手写Tokenizer是百度的特色题目，建议提前练习。面试官对文心一言产品的看法很在意，回答要客观专业。
+baidu3:103	
+baidu3:104	---
+baidu3:105	
+baidu3:106	## 面经二：AI Agent开发工程师（社招）
+baidu3:107	
+baidu3:108	**面试时间：** 2025年1月  
+baidu3:109	**岗位：** AI Agent开发 - 智能云千帆平台  
+baidu3:110	**结果：** 已offer  
+baidu3:111	
+baidu3:112	### 一面（55分钟）
+baidu3:113	
+baidu3:114	**Q1：你了解百度智能云千帆平台吗？**
+baidu3:115	> 回答思路：讲了千帆是百度的大模型开发平台，提供模型训练、推理、评测、Agent开发等一站式服务。对标阿里的百炼、腾讯的HAI。
+baidu3:116	
+baidu3:117	**Q2：如果从0到1设计一个企业级Agent平台，你怎么划分模块？**
+baidu3:118	> 回答思路：
+baidu3:119	> - **Planner模块**：任务分解、路径规划，支持ReAct/Plan-and-Execute等多种策略
+baidu3:120	> - **Memory模块**：短期对话记忆（滑动窗口）+ 长期知识记忆（向量DB）+ 工作记忆（当前任务状态）
+baidu3:121	> - **Tool模块**：工具注册中心、工具schema管理、权限控制
+baidu3:122	> - **Knowledge模块**：知识库管理、RAG检索引擎、知识更新机制
+baidu3:123	> - **Runtime模块**：Agent执行引擎、并发管理、资源调度
+baidu3:124	> - **Evaluation模块**：评测数据集管理、自动评测流水线、AB测试
+baidu3:125	
+baidu3:126	**Q3：多轮对话中记忆冲突怎么处理？**
+baidu3:127	> 回答思路：
+baidu3:128	> - 时间优先：用最新的信息覆盖旧信息
+baidu3:129	> - 来源可信度：不同来源（用户说的vs工具返回的vs推理得到的）有不同权重
+baidu3:130	> - 版本管理：记忆带时间戳和来源标签，支持回溯
+baidu3:131	> - 主动确认：当检测到矛盾信息时，向用户确认
+baidu3:132	> - 实现：用ConflictDetector模块检测矛盾，用ConflictResolver模块解决
+baidu3:133	
+baidu3:134	**Q4：大模型的工具调用是怎么实现的？**
+baidu3:135	> 回答思路：
+baidu3:136	> - Prompt层面：在System Prompt中定义工具的JSON Schema（名称、参数、描述、示例）
+baidu3:137	> - 模型层面：SFT训练数据中包含tool call样本，让模型学会生成结构化调用
+baidu3:138	> - 引擎层面：解析模型输出的JSON→调用对应API→将结果回传
+baidu3:139	> - 百度千帆平台的实现：内置了Function Calling框架，支持注册自定义工具
+baidu3:140	
+baidu3:141	**Q5：代码题 - 链表反转（LeetCode 206）+ 追问K个一组反转（LeetCode 25）**
+baidu3:142	> 回答思路：先写了基础链表反转（迭代），然后扩展到K个一组，使用递归+迭代结合的方式。
+baidu3:143	
+baidu3:144	### 二面（50分钟）
+baidu3:145	
+baidu3:146	**Q1：Agent的响应延迟怎么优化？**
+baidu3:147	> 回答思路：
+baidu3:148	> - 模型轻量化：简单任务用小模型，复杂任务才用大模型
+baidu3:149	> - 异步处理：工具调用异步化，非阻塞
+baidu3:150	> - 缓存机制：语义缓存（相似query命中缓存）、工具结果缓存
+baidu3:151	> - 流式输出：生成过程实时返回
+baidu3:152	> - 预计算：System Prompt的KV Cache预热
+baidu3:153	
+baidu3:154	**Q2：讲讲你做过的一个完整Agent项目**
+baidu3:155	> 回答思路：讲了一个企业内部的IT运维Agent。能处理服务器告警、执行诊断命令、生成故障报告。详细讲了工具设计（SSH执行器、监控API、日志查询）、权限控制、安全隔离。
+baidu3:156	
+baidu3:157	**Q3：大模型的复读问题怎么解决？**
+baidu3:158	> 回答思路：
+baidu3:159	> - 采样层面：Repetition Penalty（对已出现token降低概率）、Frequency/Presence Penalty
+baidu3:160	> - 训练层面：数据去重，避免重复模式在训练数据中出现
+baidu3:161	> - 后处理：检测连续重复并截断
+baidu3:162	> - 根本原因：attention倾向于近期token，形成正反馈循环
+baidu3:163	
+baidu3:164	**Q4：MoE模型如何扩大参数但不增推理成本？**
+baidu3:165	> 回答思路：
+baidu3:166	> - 多个Expert FFN + Router网络
+baidu3:167	> - 每次只激活top-k个Expert（如Mixtral激活2/8）
+baidu3:168	> - 总参数虽大但单次推理的FLOPs与一个Expert的Dense模型接近
+baidu3:169	> - 挑战：负载均衡（auxiliary loss）、Expert坍缩、通信开销
+baidu3:170	> - DeepSeek V3用了细粒度的MoE（256个小Expert选8个）
+baidu3:171	
+baidu3:172	**Q5：代码题 - 全排列（LeetCode 46）**
+baidu3:173	> 回答思路：回溯法，used数组标记。
+baidu3:174	
+baidu3:175	### 三面（VP面，35分钟）
+baidu3:176	
+baidu3:177	**Q1：你怎么看AI Agent在企业场景的商业价值？**
+baidu3:178	> 回答思路：降低人力成本（客服、运维）、提升效率（知识管理、流程自动化）、创造新价值（智能分析、决策辅助）。用具体数据说明ROI。
+baidu3:179	
+baidu3:180	**Q2：你对百度AI战略的理解？**
+baidu3:181	> 回答思路：从搜索到AI全栈布局（芯片/框架/模型/应用），千帆平台的生态化策略，文心大模型的行业赋能。
+baidu3:182	
+baidu3:183	**面试体验：**
+baidu3:184	百度面Agent开发岗非常看重系统设计能力，要能讲清楚一个Agent平台的完整架构。千帆平台的了解是加分项。面试节奏紧凑，每轮都有编码环节。
+baidu3:185	
+baidu3:186	---
+baidu3:187	
+baidu3:188	## 面经三：大模型NLP算法（校招）
+baidu3:189	
+baidu3:190	**面试时间：** 2025年3月  
+baidu3:191	**岗位：** NLP算法工程师 - 搜索方向  
+baidu3:192	**结果：** 二面中  
+baidu3:193	
+baidu3:194	### 一面（60分钟）
+baidu3:195	
+baidu3:196	**Q1：位置编码有哪些？RoPE的优点？**
+baidu3:197	> 回答思路：
+baidu3:198	> - 绝对位置编码：Sinusoidal（固定）、Learned（可学习）
+baidu3:199	> - 相对位置编码：Relative Position Bias、RoPE、ALiBi
+baidu3:200	> - RoPE优点：①编码相对位置 ②实现高效（逐元素旋转） ③理论上支持长度外推 ④与注意力机制天然兼容
+baidu3:201	
+baidu3:202	**Q2：大模型如何处理超长上下文？KIMI模型的方法你了解吗？**
+baidu3:203	> 回答思路：
+baidu3:204	> - 位置编码扩展：YaRN、NTK-aware scaling
+baidu3:205	> - 稀疏注意力：Longformer的滑动窗口+全局attention
+baidu3:206	> - 分块处理：Ring Attention、Sequence Parallelism
+baidu3:207	> - KIMI的方法：据说使用了类似的长上下文技术，支持200k+上下文
+baidu3:208	> - 实际应用：对超长文档用RAG可能比原生长上下文更经济
+baidu3:209	
+baidu3:210	**Q3：模型涌现能力你怎么理解？**
+baidu3:211	> 回答思路：
+baidu3:212	> - 定义：随模型规模增加，某些能力从无到有的突变
+baidu3:213	> - 典型例子：few-shot learning、chain-of-thought reasoning
+baidu3:214	> - 争议：BIG-bench research指出用非线性度量时涌现消失
+baidu3:215	> - 可能的解释：模型内部表征的相变、任务难度的阈值效应
+baidu3:216	
+baidu3:217	**Q4：百度搜索和大模型怎么结合？**
+baidu3:218	> 回答思路：
+baidu3:219	> - Query理解增强：用LLM做query改写、意图识别
+baidu3:220	> - 摘要生成：对搜索结果做LLM总结
+baidu3:221	> - AI Search模式：直接用LLM回答问题，搜索结果做RAG来源
+baidu3:222	> - 广告优化：LLM优化广告文案和匹配
+baidu3:223	
+baidu3:224	**Q5：代码题 - 树的层次遍历变体（之字形遍历 LeetCode 103）**
+baidu3:225	> 回答思路：BFS + 奇偶层反转。
+baidu3:226	
+baidu3:227	### 二面（55分钟）
+baidu3:228	
+baidu3:229	**Q1：训练大模型时数据怎么处理？清洗、配比、格式？**
+baidu3:230	> 回答思路：
+baidu3:231	> - 清洗：去重（MinHash/SimHash）、去噪（语言检测、质量打分）、去毒（有害内容过滤）
+baidu3:232	> - 配比：不同来源（网页/书籍/代码/学术）按比例混合
+baidu3:233	> - 格式：预训练用纯文本，SFT用instruction格式（alpaca/sharegpt）
+baidu3:234	> - 数据质量评估：用小模型做质量打分、人工抽检
+baidu3:235	
+baidu3:236	**Q2：大模型的工具调用准确率不高怎么优化？**
+baidu3:237	> 回答思路：
+baidu3:238	> - 工具描述优化：清晰的功能说明+参数说明+示例
+baidu3:239	> - SFT数据增强：构造更多工具调用训练样本
+baidu3:240	> - 验证步骤：生成工具调用后先校验参数合法性
+baidu3:241	> - 动态工具选择：根据query先过滤不相关的工具
+baidu3:242	> - 失败重试：工具调用失败后让LLM分析原因并重试
+baidu3:243	
+baidu3:244	**Q3：Agent的Planning能力怎么评测？**
+baidu3:245	> 回答思路：
+baidu3:246	> - 任务完成率：是否最终完成了目标任务
+baidu3:247	> - 步骤效率：实际步骤数 vs 最优路径步骤数
+baidu3:248	> - 工具选择准确率：选择了正确的工具
+baidu3:249	> - 规划合理性：人工评估规划方案的逻辑性
+baidu3:250	> - Benchmark：WebArena、AgentBench等标准评测集
+baidu3:251	
+baidu3:252	**Q4：代码题 - 实现简单的注意力机制（用PyTorch）**
+baidu3:253	> 回答思路：实现了scaled dot-product attention和multi-head attention，包括Q/K/V投影、缩放点积、softmax和输出投影。
+baidu3:254	
+baidu3:255	**面试体验：**
+baidu3:256	百度NLP搜索方向面试会结合搜索业务场景出题，要思考大模型和搜索的结合方式。代码题除了LeetCode还有模型实现题（手写Attention/Tokenizer），这是百度面试的特色。
+baidu3:257	
+baidu3:258	---
+baidu3:259	
+baidu3:260	## 面经四：大模型应用开发（实习）
+baidu3:261	
+baidu3:262	**面试时间：** 2024年7月  
+baidu3:263	**岗位：** 大模型应用开发实习生  
+baidu3:264	**结果：** 已offer  
+baidu3:265	
+baidu3:266	### 一面（45分钟）
+baidu3:267	
+baidu3:268	**Q1：RAG的核心原理？和直接用大模型回答有什么区别？**
+baidu3:269	> 回答思路：
+baidu3:270	> - RAG = 检索 + 生成，先从知识库检索相关文档，再让LLM基于检索结果生成答案
+baidu3:271	> - 与直接回答的区别：减少幻觉（有据可查）、知识实时更新（不需重新训练）、可溯源
+baidu3:272	> - 局限：检索质量影响最终效果、增加延迟、需要维护知识库
+baidu3:273	
+baidu3:274	**Q2：Python装饰器原理？写一个计时装饰器**
+baidu3:275	> 回答思路：装饰器本质是接受函数作为参数返回新函数的高阶函数。写了@functools.wraps的计时装饰器。
+baidu3:276	
+baidu3:277	**Q3：生成器和迭代器的区别？**
+baidu3:278	> 回答思路：
+baidu3:279	> - 迭代器：实现__iter__和__next__方法的对象
+baidu3:280	> - 生成器：用yield关键字的函数，是迭代器的简便实现
+baidu3:281	> - 生成器惰性求值，节省内存
+baidu3:282	> - 应用：处理大文件、数据流
+baidu3:283	
+baidu3:284	**Q4：你用过什么Agent框架？LangChain和LlamaIndex的区别？**
+baidu3:285	> 回答思路：
+baidu3:286	> - LangChain：通用的LLM应用框架，链式调用，Agent/Tool/Memory体系完善
+baidu3:287	> - LlamaIndex：专注于数据索引和检索，RAG能力更强
+baidu3:288	> - LangChain适合Agent开发，LlamaIndex适合知识库问答
+baidu3:289	> - 近期趋势：LangGraph做工作流编排越来越流行
+baidu3:290	
+baidu3:291	**Q5：代码题 - 二分查找变体（旋转排序数组搜索 LeetCode 33）**
+baidu3:292	> 回答思路：二分查找，先判断哪半边有序，再确定目标在哪半边。
+baidu3:293	
+baidu3:294	### 二面（40分钟）
+baidu3:295	
+baidu3:296	**Q1：讲讲你的项目经验**
+baidu3:297	> 回答思路：讲了一个基于LangChain的多轮对话RAG系统。
+baidu3:298	
+baidu3:299	**Q2：你对千帆平台的了解？用过吗？**
+baidu3:300	> 回答思路：了解千帆提供模型推理API、模型微调、知识库管理等功能。实际调用过文心一言的API做过小项目。
+baidu3:301	
+baidu3:302	**Q3：你的职业规划？**
+baidu3:303	> 回答思路：实习期间深入学习大模型应用开发，毕业后希望在AI Agent方向深耕。
+baidu3:304	
+baidu3:305	**面试体验：**
+baidu3:306	百度实习面试相对正式岗位简单一些，但还是会考基础知识和编码能力。了解千帆平台并有实际使用经验会是加分项。实习面试2轮技术面即可，不需要三面。
+baidu3:307	
+baidu3:308	---
+baidu3:309	
+baidu3:310	## 总结与建议
+baidu3:311	
+baidu3:312	### 百度面试特点
+baidu3:313	1. **理论深度极深**：Transformer、RLHF、位置编码等会追问到数学公式级别
+baidu3:314	2. **手写代码是特色**：除了LeetCode还会要求手写Tokenizer/Attention等模型代码
+baidu3:315	3. **必问文心一言**：一定要提前用文心一言/千帆平台，能给出客观评价
+baidu3:316	4. **Agent设计题**：从0到1设计Agent系统是高频题
+baidu3:317	5. **算法题偏重DP和数据结构**：股票系列、树、链表是常见类型
+baidu3:318	
+baidu3:319	### 准备建议
+baidu3:320	1. 能手写BPE Tokenizer和Multi-Head Attention的PyTorch代码
+baidu3:321	2. RLHF/DPO/PPO的完整流程和数学公式要烂熟于心
+baidu3:322	3. 提前体验文心一言和千帆平台，准备客观的产品评价
+baidu3:323	4. 准备一个Agent项目，能讲清楚从设计到部署的完整链路
+baidu3:324	5. 算法题重点刷DP类（股票系列）和手写模型代码
+baidu3:325	6. 关注百度在AI搜索和Agent领域的最新动态
+baidu4:1	AI大模型Agent面试精选：15道高频题通关指南 最新活动
+baidu4:2	产品
+baidu4:3	解决方案
+baidu4:4	千帆社区
+baidu4:5	AI原生应用商店
+baidu4:6	企业服务
+baidu4:7	云市场
+baidu4:8	合作与生态
+baidu4:9	开发者
+baidu4:10	服务与支持
+baidu4:11	了解智能云
+baidu4:12	备案
+baidu4:13	文档
+baidu4:14	管理控制台
+baidu4:15	0
+baidu4:16	0
+baidu4:17	AI大模型Agent面试精选：15道高频题通关指南
+baidu4:18	全部 客悦 · 智能外呼
+baidu4:19	2025.12.10 525 看过
+baidu4:20	本文整理了AI大模型Agent领域15道高频面试题，涵盖基础理论、算法实现、工程优化及伦理安全四大模块，提供详细解答框架与实战技巧，助力开发者系统掌握面试核心要点。
+baidu4:21	agent -"> 一、AI 大模型 Agent核心概念与架构
+baidu4:22	1. 什么是AI大模型Agent？其与传统AI系统的核心区别是什么？
+baidu4:23	AI大模型Agent是具备自主决策与任务执行能力的 智能体 ，通过大语言模型（LLM）理解环境、规划行动并反馈结果。与传统AI系统（如规则引擎或简单问答模型）相比，其核心差异在于：
+baidu4:24	自主性 ：能动态生成解决方案而非依赖预设规则；
+baidu4:25	上下文感知 ：通过多轮交互维持任务连贯性；
+baidu4:26	工具集成 ：可调用外部API或 数据库 完成复杂操作。
+baidu4:27	示例 ：当用户要求“预订明天北京到上海的机票”，传统AI可能返回链接，而Agent会查询航班、比较价格并完成预订。
+baidu4:28	2. 解释LLM在Agent中的作用及其局限性
+baidu4:29	LLM作为Agent的“大脑”，负责自然语言理解、推理与生成，但其局限性包括：
+baidu4:30	实时性不足 ：无法直接获取动态数据（如股票价格）；
+baidu4:31	长周期任务易偏离 ：多步骤任务中可能丢失上下文；
+baidu4:32	伦理风险 ：可能生成有害或偏见内容。
+baidu4:33	优化方案 ：结合检索增强生成（RAG）补充知识，或通过强化学习微调模型。
+baidu4:34	二、算法实现与优化
+baidu4:35	3. 如何设计一个高效的Action Space（动作空间）？
+baidu4:36	Action Space定义Agent可执行的操作集合，设计要点包括：
+baidu4:37	粒度控制 ：避免过细（增加复杂度）或过粗（降低灵活性）；
+baidu4:38	覆盖性 ：确保覆盖任务所需所有操作；
+baidu4:39	可解释性 ：动作名称需直观（如“search_flight”而非“act_123”）。
+baidu4:40	代码示例 ： class TravelAgentActionSpace :
+baidu4:41	def __init__ ( self ):
+baidu4:42	self . actions = {
+baidu4:43	"search_flight" : self . search_flight ,
+baidu4:44	"book_ticket" : self . book_ticket ,
+baidu4:45	"check_weather" : self . check_weather
+baidu4:46	}
+baidu4:47	def search_flight ( self , from_city , to_city , date ):
+baidu4:48	# 调用航班API逻辑
+baidu4:49	pass
+baidu4:50	4. 解释ReAct框架的工作原理
+baidu4:51	ReAct（Reasoning+Acting）通过交替执行“思考”与“行动”实现复杂任务：
+baidu4:52	观察阶段 ：接收用户输入与环境反馈；
+baidu4:53	推理阶段 ：LLM生成思考链（Chain-of-Thought）；
+baidu4:54	行动阶段 ：选择动作并执行；
+baidu4:55	迭代优化 ：根据结果调整策略。
+baidu4:56	优势 ：减少幻觉（Hallucination），提升任务成功率。
+baidu4:57	三、工程实践与系统设计
+baidu4:58	5. 如何优化Agent的响应延迟？
+baidu4:59	关键策略包括：
+baidu4:60	模型轻量化 ：使用蒸馏技术（如DistilBERT）减少参数量；
+baidu4:61	异步处理 ：将非实时操作（如数据库查询）放入队列；
+baidu4:62	缓存机制 ： 存储 常见问题答案（如“北京天气”）。
+baidu4:63	案例 ：某电商Agent通过缓存商品信息，将平均响应时间从3.2秒降至1.5秒。
+baidu4:64	6. 描述Agent与外部API的交互流程
+baidu4:65	典型流程：
+baidu4:66	请求解析 ：从用户输入提取API参数（如“预订酒店”需日期、预算）；
+baidu4:67	认证授权 ：通过OAuth2.0获取API密钥；
+baidu4:68	数据转换 ：将自然语言转为结构化请求（如JSON）；
+baidu4:69	结果处理 ：解析API响应并生成用户友好回复。
+baidu4:70	安全要点 ：避免在 日志 中存储敏感信息（如API密钥）。
+baidu4:71	四、伦理与安全挑战
+baidu4:72	7. 如何防止Agent生成有害内容？
+baidu4:73	解决方案包括：
+baidu4:74	内容过滤 ：使用黑名单库屏蔽敏感词；
+baidu4:75	价值观对齐 ：通过强化学习从人类反馈中学习（ RLHF ）；
+baidu4:76	上下文限制 ：禁止讨论暴力、歧视等话题。
+baidu4:77	工具推荐 ：Hugging Face的 safety-checker 模型。
+baidu4:78	8. 解释Agent的“责任归属”问题
+baidu4:79	当Agent行为导致损失时，责任可能涉及：
+baidu4:80	开发者 ：算法设计缺陷；
+baidu4:81	用户 ：误导性指令（如“帮我逃税”）；
+baidu4:82	第三方 ：API提供错误数据。
+baidu4:83	建议 ：在用户协议中明确责任边界，并记录所有交互日志。
+baidu4:84	五、进阶能力考察
+baidu4:85	9. 如何评估Agent的任务完成质量？
+baidu4:86	量化指标包括：
+baidu4:87	成功率 ：任务最终达成比例；
+baidu4:88	效率 ：完成时间与操作步数；
+baidu4:89	用户满意度 ：通过NPS（净推荐值）调查。
+baidu4:90	定性评估 ：人工审核关键对话片段。
+baidu4:91	10. 描述多Agent协作系统的设计要点
+baidu4:92	核心挑战与方案：
+baidu4:93	任务分配 ：基于Agent专长动态分配（如“客服Agent”处理投诉，“技术Agent”解决BUG）；
+baidu4:94	通信协议 ：定义标准消息格式（如JSON Schema）；
+baidu4:95	冲突解决 ：引入仲裁机制处理矛盾指令。
+baidu4:96	案例 ：物流系统中，“路径规划Agent”与“库存管理Agent”协同优化配送路线。
+baidu4:97	六、场景化问题解析
+baidu4:98	11. 设计一个医疗咨询Agent的关键功能
+baidu4:99	需包含：
+baidu4:100	症状分析 ：通过多轮提问缩小疾病范围；
+baidu4:101	风险预警 ：对紧急情况（如胸痛）立即建议就医；
+baidu4:102	数据隐私 ：符合HIPAA标准，加密患者信息。
+baidu4:103	避坑指南 ：避免给出具体诊断，仅提供参考信息。
+baidu4:104	12. 如何让Agent支持多语言交互？
+baidu4:105	技术方案：
+baidu4:106	检测语言 ：通过fastText模型识别输入语言；
+baidu4:107	翻译中间层 ：将非英语输入转为英语处理，再转回目标语言；
+baidu4:108	本地化适配 ：调整日期格式、货币符号等。
+baidu4:109	挑战 ：低资源语言（如斯瓦希里语）的翻译质量可能较低。
+baidu4:110	七、前沿趋势与开放题
+baidu4:111	13. 解释AutoGPT与BabyAGI的区别
+baidu4:112	| 特性 | AutoGPT | BabyAGI |
+baidu4:113	|———————|——————————————-|——————————————-|
+baidu4:114	| 目标 | 通用任务自动化 | 任务优先级管理 |
+baidu4:115	| 架构 | 单Agent多步骤 | 多Agent协作 |
+baidu4:116	| 适用场景 | 复杂长周期任务 | 动态环境下的实时决策 |
+baidu4:117	14. 如何看待Agent的“可解释性”问题？
+baidu4:118	当前方案包括：
+baidu4:119	注意力可视化 ：展示模型关注哪些输入词；
+baidu4:120	决策日志 ：记录每一步的推理依据；
+baidu4:121	模拟验证 ：在沙盒环境中测试Agent行为。
+baidu4:122	未来方向 ：结合符号AI提升可解释性。
+baidu4:123	15. 描述你理想中的下一代Agent
+baidu4:124	理想Agent应具备：
+baidu4:125	自我进化能力 ：通过持续学习适应新任务；
+baidu4:126	物理世界交互 ：结合机器人技术操作实体设备；
+baidu4:127	情感智能 ：识别用户情绪并调整回应风格。
+baidu4:128	技术瓶颈 ：多模态感知与实时决策的融合。
+baidu4:129	面试备考建议
+baidu4:130	理论扎实 ：复习Transformer、强化学习等基础；
+baidu4:131	动手实践 ：用LangChain或 Llama Index搭建Demo；
+baidu4:132	模拟面试 ：针对高频题准备3分钟精讲答案；
+baidu4:133	关注行业 ：了解最新论文（如arXiv上的Agent研究）。
+baidu4:134	通过系统准备这15类问题，你将能从容应对AI大模型Agent岗位的技术面试，展现从理论到实战的全面能力。”
+baidu4:135	评论
+baidu4:136	最热文章
+baidu4:137	全民“养虾”，为什么要选百度智能云？
+baidu4:138	「文档解析」降价了 低至0.03元/页！
+baidu4:139	百度百舸 Day0 完成昆仑芯和智谱 GLM-5 适配
+baidu4:140	Comate 4.0的自我进化：后端“0帧起手”写前端、自己修自己！

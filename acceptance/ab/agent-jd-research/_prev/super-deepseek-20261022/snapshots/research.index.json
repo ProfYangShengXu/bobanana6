@@ -1,0 +1,728 @@
+{
+  "22b28bd2e819ff6ea23848d1bf575b6fbbe035709fdd9e6aa842f9e66498f1e4": [
+    {
+      "backend": "manifest",
+      "body": "68b75262424f8c1d84503049a2a5ab8c.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-baidu",
+      "source_kind": "research"
+    },
+    {
+      "backend": "direct",
+      "body": "3e4b006565814b763d167a1381594bda.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-baidu:1",
+      "source_kind": "T3"
+    },
+    {
+      "backend": "direct",
+      "body": "c5a5f441b18b1be8dfdc922188b6c146.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-baidu:2",
+      "source_kind": "T3"
+    },
+    {
+      "backend": "direct",
+      "body": "5d8810519675a839ade3f839842c2f53.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-baidu:3",
+      "source_kind": "T3"
+    },
+    {
+      "backend": "direct+html2text",
+      "body": "25246f777516740bde121b2350a85b96.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-baidu:4",
+      "source_kind": "T4"
+    }
+  ],
+  "3afb80d759151c00da82e071c6f107ca5f7fc95191a5603fefdce7f62ba002bd": [
+    {
+      "backend": "manifest",
+      "body": "aac4060c731e86cd0f0a5c5be3486d74.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-google",
+      "source_kind": "research"
+    },
+    {
+      "backend": "direct",
+      "body": "bd17e8ef6d6dceffa6d2d435aa772d72.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-google:1",
+      "source_kind": "T3"
+    },
+    {
+      "backend": "direct",
+      "body": "01d52b7126b9eed0c92ad9d8fd6b5a58.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-google:2",
+      "source_kind": "T3"
+    }
+  ],
+  "520858f1cb226b1ae7a6567f9f8e75d8cf086a6bab037bb57eeeab19907db2ee": [
+    {
+      "backend": "manifest",
+      "body": "01d7f65c416075eb51441fb56dae0a3c.txt",
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "degraded": false,
+      "ref": "hunt-compare",
+      "source_kind": "research"
+    },
+    {
+      "backend": "direct",
+      "body": "d10c95cebb9a9e515bfddd9514286e26.txt",
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "degraded": false,
+      "ref": "hunt-compare:1",
+      "source_kind": "T3"
+    },
+    {
+      "backend": "direct+html2text",
+      "body": "b6808bbce35e19d5e9e486d9c2ac2b69.txt",
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "degraded": false,
+      "ref": "hunt-compare:2",
+      "source_kind": "T3"
+    },
+    {
+      "backend": "direct+html2text",
+      "body": "7ec5c9395d9e21a15e41a7df96ca5afd.txt",
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "degraded": false,
+      "ref": "hunt-compare:3",
+      "source_kind": "T3"
+    }
+  ],
+  "5254e22c1d2ea6f0f40f234536db008e5c64554e88246938365e24776bc82896": [
+    {
+      "backend": "manifest",
+      "body": "5ee75c7150cdab74b213ea226589a76d.txt",
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "degraded": false,
+      "ref": "hunt-tooling",
+      "source_kind": "research"
+    },
+    {
+      "backend": "direct",
+      "body": "d10c95cebb9a9e515bfddd9514286e26.txt",
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "degraded": false,
+      "ref": "hunt-tooling:1",
+      "source_kind": "T3"
+    },
+    {
+      "backend": "direct+html2text",
+      "body": "b6808bbce35e19d5e9e486d9c2ac2b69.txt",
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "degraded": false,
+      "ref": "hunt-tooling:2",
+      "source_kind": "T3"
+    },
+    {
+      "backend": "direct+html2text",
+      "body": "bd8cf7d6c4960012689c3ca7332f9668.txt",
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "degraded": false,
+      "ref": "hunt-tooling:3",
+      "source_kind": "T3"
+    }
+  ],
+  "5dfe31ce08e2e477c03c46c58a592278abd9a562f5e11431bd1094456f704185": [
+    {
+      "backend": "manifest",
+      "body": "f6eecc5e6c637c3f59e6d70022f75568.txt",
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "degraded": false,
+      "ref": "hunt-path",
+      "source_kind": "research"
+    },
+    {
+      "backend": "direct",
+      "body": "e756ac1d69817dbcadf1221664eba284.txt",
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "degraded": false,
+      "ref": "hunt-path:1",
+      "source_kind": "T3"
+    },
+    {
+      "backend": "direct+html2text",
+      "body": "4101719127a4dd412c670c077765dd36.txt",
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "degraded": false,
+      "ref": "hunt-path:2",
+      "source_kind": "T4"
+    },
+    {
+      "backend": "direct+html2text",
+      "body": "f0beb3ace56e7845f14d76aa9bd9f9ba.txt",
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "degraded": false,
+      "ref": "hunt-path:3",
+      "source_kind": "T3"
+    },
+    {
+      "backend": "direct+html2text",
+      "body": "667f2fdd0488664d9287054ef2c5eef5.txt",
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "degraded": false,
+      "ref": "hunt-path:4",
+      "source_kind": "T3"
+    },
+    {
+      "backend": "direct+html2text",
+      "body": "221542288ad95c231e667fba7d317a08.txt",
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "degraded": false,
+      "ref": "hunt-path:5",
+      "source_kind": "T3"
+    },
+    {
+      "backend": "direct+html2text",
+      "body": "683dcb313ab918f6d75a61aa8b5906e1.txt",
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "degraded": false,
+      "ref": "hunt-path:6",
+      "source_kind": "T4"
+    }
+  ],
+  "6ae2348c29e7615ac2a3b3e5a82346754304fd362f89cf2ff354ed0597ce14fa": [
+    {
+      "backend": "manifest",
+      "body": "23c60e373b07270e1eb571d6dfa4da3b.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-bytedance",
+      "source_kind": "research"
+    },
+    {
+      "backend": "direct",
+      "body": "510a3eda1f063ef777d6d57eee49fafc.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-bytedance:1",
+      "source_kind": "T3"
+    },
+    {
+      "backend": "direct",
+      "body": "06f5aaa3c0f9e4dd689684e2f257867c.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-bytedance:2",
+      "source_kind": "T3"
+    },
+    {
+      "backend": "direct",
+      "body": "0dbe1e2c88592261afe6b52dadb898a7.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-bytedance:3",
+      "source_kind": "T3"
+    },
+    {
+      "backend": "direct+html2text",
+      "body": "2b0bfcd04f560155d40ff40010dc7b7c.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-bytedance:4",
+      "source_kind": "T4"
+    }
+  ],
+  "72bbf1c371a023a9a87901d1d973a3670f66d2e5474f6e62bdbe587b1b614052": [
+    {
+      "backend": "manifest",
+      "body": "f6f93069deeb745f71055263f408e39a.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-antgroup",
+      "source_kind": "research"
+    },
+    {
+      "backend": "direct",
+      "body": "bab7bef8f407211088e1b7ff8ced130a.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-antgroup:1",
+      "source_kind": "T3"
+    },
+    {
+      "backend": "direct",
+      "body": "bff22250ef964f95bb3ef591b9fd604c.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-antgroup:2",
+      "source_kind": "T3"
+    }
+  ],
+  "75de95e058d07341bcdd5ce40ccab930c92a1d9687142fd3eb89363855a0cadd": [
+    {
+      "backend": "manifest",
+      "body": "a3296c7042a7bb801c6a27128702fd95.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-projects",
+      "source_kind": "research"
+    },
+    {
+      "backend": "direct",
+      "body": "bde85ae213af0958ba3bb6fe5b78ce60.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-projects:1",
+      "source_kind": "T3"
+    },
+    {
+      "backend": "direct",
+      "body": "79793055b81d2fae839bf952c51bcfc3.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-projects:2",
+      "source_kind": "T3"
+    },
+    {
+      "backend": "direct",
+      "body": "159629791cebba9882a217e28cbcea7f.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-projects:3",
+      "source_kind": "T3"
+    },
+    {
+      "backend": "direct",
+      "body": "cc64792c01a47aa53cfd240bd4c1ca4e.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-projects:4",
+      "source_kind": "T3"
+    },
+    {
+      "backend": "direct",
+      "body": "cbc3ebe00172b8efd64b06460133fb8c.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-projects:5",
+      "source_kind": "T3"
+    }
+  ],
+  "7bede7428ac536d959384abf17ce502782235f9cd70b661bbb79d7502d0fd367": [
+    {
+      "backend": "manifest",
+      "body": "745e21003e5fe5b972730842fe541ae0.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-huawei",
+      "source_kind": "research"
+    },
+    {
+      "backend": "direct",
+      "body": "cb2ab332ad3d58ea10f205342b3d5d38.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-huawei:1",
+      "source_kind": "T3"
+    },
+    {
+      "backend": "direct",
+      "body": "d904edcb1aa27b531d83c0d0f16817f9.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-huawei:2",
+      "source_kind": "T3"
+    },
+    {
+      "backend": "direct",
+      "body": "2b7cb50d74d7753a4e362d6fdbddbf84.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-huawei:3",
+      "source_kind": "T3"
+    }
+  ],
+  "8af25ba7a474176b8c064cb39dbe86a8c496ab2d3e9890f2383e8096a7c2db66": [
+    {
+      "backend": "manifest",
+      "body": "4ceb1cf66e896bbcd7616a99205d0d49.txt",
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "degraded": false,
+      "ref": "hunt-jd",
+      "source_kind": "research"
+    },
+    {
+      "backend": "direct",
+      "body": "69e7a72f23206dc91ec3570b77f76beb.txt",
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "degraded": false,
+      "ref": "hunt-jd:1",
+      "source_kind": "T3"
+    },
+    {
+      "backend": "direct+html2text",
+      "body": "311702c4ab5d3a3a503bee724ed22b7a.txt",
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "degraded": false,
+      "ref": "hunt-jd:2",
+      "source_kind": "T4"
+    },
+    {
+      "backend": "direct+html2text",
+      "body": "2e87c061dfacf0af3f2073f3dfc10148.txt",
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "degraded": false,
+      "ref": "hunt-jd:3",
+      "source_kind": "T4"
+    },
+    {
+      "backend": "direct+html2text",
+      "body": "e60a10bdfea7fc08392270554b9f5b6d.txt",
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "degraded": false,
+      "ref": "hunt-jd:4",
+      "source_kind": "T4"
+    }
+  ],
+  "95cd8a2ac188c02e2d3203d64d6ff925ad7747816b0b6699597c44fcbe12a744": [
+    {
+      "backend": "manifest",
+      "body": "3c71c1ae7aa44f34f28439c271a3aeec.txt",
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "degraded": false,
+      "ref": "hunt-interview",
+      "source_kind": "research"
+    },
+    {
+      "backend": "direct",
+      "body": "0dbe1e2c88592261afe6b52dadb898a7.txt",
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "degraded": false,
+      "ref": "hunt-interview:1",
+      "source_kind": "T3"
+    },
+    {
+      "backend": "direct+html2text",
+      "body": "ca102bd918d0f2c7a07616bae2c2c392.txt",
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "degraded": false,
+      "ref": "hunt-interview:2",
+      "source_kind": "T4"
+    },
+    {
+      "backend": "direct+html2text",
+      "body": "3cb011227a43609693d1263d161cdb41.txt",
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "degraded": false,
+      "ref": "hunt-interview:3",
+      "source_kind": "T4"
+    },
+    {
+      "backend": "direct+html2text",
+      "body": "844f3cd27fafa068fe0013bab08b3fa5.txt",
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "degraded": false,
+      "ref": "hunt-interview:4",
+      "source_kind": "T4"
+    },
+    {
+      "backend": "direct+html2text",
+      "body": "8fc283bd5af071f92b09ead7e0e39f90.txt",
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "degraded": false,
+      "ref": "hunt-interview:5",
+      "source_kind": "T4"
+    },
+    {
+      "backend": "direct+html2text",
+      "body": "da9cd4a6fa0b1f9977b81527d446a01c.txt",
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "degraded": false,
+      "ref": "hunt-interview:6",
+      "source_kind": "T4"
+    },
+    {
+      "backend": "direct+html2text",
+      "body": "2eb87843b5dd7ed72d430f87910839db.txt",
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "degraded": false,
+      "ref": "hunt-interview:7",
+      "source_kind": "T4"
+    }
+  ],
+  "a0a8c68bc7e308e1a26cf196ae1425bee84a3e92d61b15d204d484eff0f902ed": [
+    {
+      "backend": "manifest",
+      "body": "2365a007d2bbd54b25cf86fce89390c1.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-meituan",
+      "source_kind": "research"
+    },
+    {
+      "backend": "direct",
+      "body": "356cee2028e4b19c04761a0bc7a7c4b8.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-meituan:1",
+      "source_kind": "T3"
+    },
+    {
+      "backend": "direct",
+      "body": "8087b0b65f2e1cc96fab6b01c5deb942.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-meituan:2",
+      "source_kind": "T3"
+    }
+  ],
+  "aa249bcfa69bd10e91875f7c7e50a1a0b885da22410b0865df1bfce8967208e4": [
+    {
+      "backend": "manifest",
+      "body": "2d679caebe9ae4501ab2ec766e10dc70.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-alibaba",
+      "source_kind": "research"
+    },
+    {
+      "backend": "direct",
+      "body": "dc07e2ed4c3e6abd4d8e599eb9972251.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-alibaba:1",
+      "source_kind": "T3"
+    },
+    {
+      "backend": "direct",
+      "body": "2685276ecf068fa35ad99ad63a0859cc.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-alibaba:2",
+      "source_kind": "T3"
+    },
+    {
+      "backend": "direct",
+      "body": "5571d773688af989f86fcf061f0b11b1.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-alibaba:3",
+      "source_kind": "T3"
+    }
+  ],
+  "addf3fad7aa04282a46da8e3337630740dbf0bc1a9f792a5dc448760f2ded91b": [
+    {
+      "backend": "manifest",
+      "body": "5ecf2cc86e20807707f93364643a6034.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-tencent",
+      "source_kind": "research"
+    },
+    {
+      "backend": "direct",
+      "body": "3bc8c4627271bfb24c0face6531e5e88.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-tencent:1",
+      "source_kind": "T3"
+    },
+    {
+      "backend": "direct",
+      "body": "c05eec2a8c1a82e40a24bda5c329755d.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-tencent:2",
+      "source_kind": "T3"
+    }
+  ],
+  "b0dd9c1fe4f9ee02fd7e1aa58dfa51082a2e9b01793e51227a49a62326d188b3": [
+    {
+      "backend": "manifest",
+      "body": "8266620a1969188f0e3b31e33381ebfa.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-xiaohongshu",
+      "source_kind": "research"
+    },
+    {
+      "backend": "direct",
+      "body": "fa89fa90836cb012fdacd91d7a7ccfa8.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-xiaohongshu:1",
+      "source_kind": "T3"
+    },
+    {
+      "backend": "direct",
+      "body": "cc1483fb7afaafd5ae5948d7ef8a088c.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-xiaohongshu:2",
+      "source_kind": "T3"
+    },
+    {
+      "backend": "direct",
+      "body": "499ddd4ce6e97ea24dacd47801a85f7a.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-xiaohongshu:3",
+      "source_kind": "T3"
+    },
+    {
+      "backend": "direct+html2text",
+      "body": "04615322e59d6203b9ec2aeea3c8d63c.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-xiaohongshu:4",
+      "source_kind": "T4"
+    },
+    {
+      "backend": "direct+html2text",
+      "body": "13a3e6e6007ef7cc6330138ceaac1f59.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-xiaohongshu:5",
+      "source_kind": "T4"
+    },
+    {
+      "backend": "direct+html2text",
+      "body": "ce1ae5f2d5453842c4f8babe075def73.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-xiaohongshu:6",
+      "source_kind": "T4"
+    }
+  ],
+  "c1e66121ab41e0018971074d88078fe9f48c2f4e2e0b07130376c3ab6d1be3e5": [
+    {
+      "backend": "manifest",
+      "body": "77162fe08188591ad78bc63c68b50dd6.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-microsoft",
+      "source_kind": "research"
+    },
+    {
+      "backend": "direct",
+      "body": "8ebe3394bbfae428b3fcc8ef006031f0.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-microsoft:1",
+      "source_kind": "T3"
+    },
+    {
+      "backend": "direct",
+      "body": "4c16b04305b695fa3652b55ba7041414.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-microsoft:2",
+      "source_kind": "T3"
+    }
+  ],
+  "f12e98057da486a099f9f84357662017e116bfc88664a428a593777c0a46a4dd": [
+    {
+      "backend": "manifest",
+      "body": "eb899e761310dd4dc0615172ba1753a1.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-openai",
+      "source_kind": "research"
+    },
+    {
+      "backend": "direct",
+      "body": "3d7f52164469781b81120dc1663842d8.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-openai:1",
+      "source_kind": "T3"
+    },
+    {
+      "backend": "direct",
+      "body": "46ca86d39670d2aa2747d9c8936b4796.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-openai:2",
+      "source_kind": "T3"
+    }
+  ],
+  "fbc0585c60d6ea3c7c25f72c81f5627745e7bc6863cf87776962fb132a1877b0": [
+    {
+      "backend": "manifest",
+      "body": "b72ad50862a499a43fe6017bfa014e12.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-general",
+      "source_kind": "research"
+    },
+    {
+      "backend": "direct",
+      "body": "07e8a71b180c62d84a68173371575105.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-general:1",
+      "source_kind": "T3"
+    },
+    {
+      "backend": "direct",
+      "body": "86aca677989b0619a9b8ed70db9f98b9.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-general:2",
+      "source_kind": "T3"
+    },
+    {
+      "backend": "direct",
+      "body": "87a14743d9d6b44ebe49656628f3bc51.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-general:3",
+      "source_kind": "T3"
+    },
+    {
+      "backend": "direct",
+      "body": "035c6e578618545d80e48375640c8e23.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-general:4",
+      "source_kind": "T3"
+    }
+  ],
+  "fec709aba460cb1762ffc41f444e6b7938d1d418ad0f5573d71cf9046a9c98b8": [
+    {
+      "backend": "manifest",
+      "body": "e2f4b95fce88553eba050aa90cff0d51.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-kuaishou",
+      "source_kind": "research"
+    },
+    {
+      "backend": "direct",
+      "body": "9385636d8dd8d3c0d221631e21a2af18.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-kuaishou:1",
+      "source_kind": "T3"
+    },
+    {
+      "backend": "direct",
+      "body": "6290098cdf001369b0efb71f798e461b.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-kuaishou:2",
+      "source_kind": "T3"
+    },
+    {
+      "backend": "direct",
+      "body": "69b3e4599f6b2040a719f7f0619b8a64.txt",
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "degraded": false,
+      "ref": "hunt-kuaishou:3",
+      "source_kind": "T3"
+    }
+  ]
+}

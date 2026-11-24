@@ -1,0 +1,28 @@
+# 检索清单：从传统后端/算法转 AI Agent 工程的准备路径与学习路线：分几个阶段、每阶段学什么
+
+问题：从传统后端/算法转 AI Agent 工程的准备路径与学习路线：分几个阶段、每阶段学什么
+种子（起点，不构成范围）：https://raw.githubusercontent.com/AAAAhuihui/agent/main/Agent%E5%B7%A5%E7%A8%8B%E5%B8%88%E5%AD%A6%E4%B9%A0%E8%B7%AF%E7%BA%BF%E5%9B%BE.md
+
+共找到 6 份材料：
+
+| ref | 信任层 | 走的后端 | 降级 | 地址 |
+| --- | --- | --- | --- | --- |
+| hunt-path:1 | T3 | direct | 否 | https://raw.githubusercontent.com/AAAAhuihui/agent/main/Agent%E5%B7%A5%E7%A8%8B%E5%B8%88%E5%AD%A6%E4%B9%A0%E8%B7%AF%E7%BA%BF%E5%9B%BE.md |
+| hunt-path:2 | T4 | direct+html2text | 否 | https://www.deeplearning.ai/short-courses/ai-agents-in-langgraph/ |
+| hunt-path:3 | T3 | direct+html2text | 否 | https://github.com/crewAIInc/crewAI |
+| hunt-path:4 | T3 | direct+html2text | 否 | https://github.com/langchain-ai/langchain |
+| hunt-path:5 | T3 | direct+html2text | 否 | https://github.com/langchain-ai/langgraph |
+| hunt-path:6 | T4 | direct+html2text | 否 | https://lilianweng.github.io/posts/2023-06-23-agent/ |
+
+信任层：T1 官方文档/API · T2 论文/官方博客 · T3 社区 · T4 不知名博客/聚合站（只当线索）。
+
+## 需要登录态（没有自己去抓）
+
+- `https://cookbook.openai.com/`（jina）
+- `https://langchain-ai.github.io/langgraph/`（jina）
+
+## 没取到的（具名，不是空内容）
+
+- `https://cookbook.openai.com/`: no backend could read 'https://cookbook.openai.com/' -- direct: forbidden (HTTP 403); jina: needs_login (HTTP 401)
+- `https://langchain-ai.github.io/langgraph/`: no backend could read 'https://langchain-ai.github.io/langgraph/' -- direct: empty (local conversion yielded only 147 visible chars (< 200)); jina: needs_login (HTTP 401)
+

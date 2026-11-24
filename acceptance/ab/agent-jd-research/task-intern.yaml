@@ -1,0 +1,162 @@
+# ★★ jd-research 实习版：同一批缓存材料，换一个读者视角
+#
+# 读者：大三在读、能手写 Transformer、要投 AI Agent / LLM 应用方向的【实习】。
+#
+# 与超级版的差别（这是全部差别，其余复用）：
+#   视角   社招/校招正式岗  →  实习岗 + 大三能不能投
+#   产物   5 份             →  3 份（矩阵 / 差距 / 准备清单）
+#   要点   ★ 不许把社招要求当成实习门槛 —— 这是本次最重要的一条
+#
+# ★ sources 段原样复用超级版的 15 个 ref、同一批种子，材料全部命中缓存，不重新抓。
+
+task_id: agent-jd-research-intern
+goal: >-
+  为大三在读生（已能手写 Transformer）产出三份实习投递材料：
+  实习岗门槛矩阵、以他为基线逐项对照的差距分析、按周排的准备清单。
+  ★ 核心是把「社招吓人项」和「实习真门槛」分开写清楚，不许混为一谈。
+version: 1
+statement: instruction
+
+deliverables:
+  - name: output/internship-matrix.md
+    schema: {text: str}
+  - name: output/gap-analysis.md
+    schema: {text: str}
+  - name: output/prepare-plan.md
+    schema: {text: str}
+
+sources:
+  - {ref: instruction, locator: input/instruction-super.md}
+
+  # ★★ 12 家公司 × 2-3 份材料 + 2 个横向主题 × 4-5 份材料
+  #    每个来源默认展开 8 份 ⇒ 14 个 ref 最多 112 份材料。
+  - ref: hunt-bytedance
+    kind: research
+    question: "2026 年字节跳动 AI Agent 岗与 LLM 应用岗的招聘要求、职级技能栈，以及该公司的真实面经与面试考点"
+    seeds:
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E5%AD%97%E8%8A%82%E8%B7%B3%E5%8A%A8/%E5%B2%97%E4%BD%8D%E8%A6%81%E6%B1%82.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E5%AD%97%E8%8A%82%E8%B7%B3%E5%8A%A8/%E9%9D%A2%E8%AF%95%E9%A2%98%E4%B8%8E%E9%9D%A2%E7%BB%8F.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E5%AD%97%E8%8A%82%E8%B7%B3%E5%8A%A8/%E7%9C%9F%E5%AE%9E%E9%9D%A2%E7%BB%8F-%E7%89%9B%E5%AE%A2%E5%AE%9E%E5%BD%95.md"
+  - ref: hunt-tencent
+    kind: research
+    question: "2026 年腾讯 AI Agent 岗与 LLM 应用岗的招聘要求、职级技能栈，以及该公司的真实面经与面试考点"
+    seeds:
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E8%85%BE%E8%AE%AF/%E5%B2%97%E4%BD%8D%E8%A6%81%E6%B1%82.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E8%85%BE%E8%AE%AF/%E9%9D%A2%E8%AF%95%E9%A2%98%E4%B8%8E%E9%9D%A2%E7%BB%8F.md"
+  - ref: hunt-alibaba
+    kind: research
+    question: "2026 年阿里巴巴 AI Agent 岗与 LLM 应用岗的招聘要求、职级技能栈，以及该公司的真实面经与面试考点"
+    seeds:
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E9%98%BF%E9%87%8C%E5%B7%B4%E5%B7%B4/%E5%B2%97%E4%BD%8D%E8%A6%81%E6%B1%82.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E9%98%BF%E9%87%8C%E5%B7%B4%E5%B7%B4/%E9%9D%A2%E8%AF%95%E9%A2%98%E4%B8%8E%E9%9D%A2%E7%BB%8F.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E9%98%BF%E9%87%8C%E5%B7%B4%E5%B7%B4/%E7%9C%9F%E5%AE%9E%E9%9D%A2%E7%BB%8F-%E7%89%9B%E5%AE%A2%E5%AE%9E%E5%BD%95.md"
+  - ref: hunt-baidu
+    kind: research
+    question: "2026 年百度 AI Agent 岗与 LLM 应用岗的招聘要求、职级技能栈，以及该公司的真实面经与面试考点"
+    seeds:
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E7%99%BE%E5%BA%A6/%E5%B2%97%E4%BD%8D%E8%A6%81%E6%B1%82.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E7%99%BE%E5%BA%A6/%E9%9D%A2%E8%AF%95%E9%A2%98%E4%B8%8E%E9%9D%A2%E7%BB%8F.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E7%99%BE%E5%BA%A6/%E7%9C%9F%E5%AE%9E%E9%9D%A2%E7%BB%8F-%E7%BD%91%E7%BB%9C%E5%AE%9E%E5%BD%95.md"
+  - ref: hunt-meituan
+    kind: research
+    question: "2026 年美团 AI Agent 岗与 LLM 应用岗的招聘要求、职级技能栈，以及该公司的真实面经与面试考点"
+    seeds:
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E7%BE%8E%E5%9B%A2/%E5%B2%97%E4%BD%8D%E8%A6%81%E6%B1%82.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E7%BE%8E%E5%9B%A2/%E9%9D%A2%E8%AF%95%E9%A2%98%E4%B8%8E%E9%9D%A2%E7%BB%8F.md"
+  - ref: hunt-kuaishou
+    kind: research
+    question: "2026 年快手 AI Agent 岗与 LLM 应用岗的招聘要求、职级技能栈，以及该公司的真实面经与面试考点"
+    seeds:
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E5%BF%AB%E6%89%8B/%E5%B2%97%E4%BD%8D%E8%A6%81%E6%B1%82.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E5%BF%AB%E6%89%8B/%E9%9D%A2%E8%AF%95%E9%A2%98%E4%B8%8E%E9%9D%A2%E7%BB%8F.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E5%BF%AB%E6%89%8B/%E7%9C%9F%E5%AE%9E%E9%9D%A2%E7%BB%8F-%E7%BD%91%E7%BB%9C%E5%AE%9E%E5%BD%95.md"
+  - ref: hunt-xiaohongshu
+    kind: research
+    question: "2026 年小红书 AI Agent 岗与 LLM 应用岗的招聘要求、职级技能栈，以及该公司的真实面经与面试考点"
+    seeds:
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E5%B0%8F%E7%BA%A2%E4%B9%A6/%E5%B2%97%E4%BD%8D%E8%A6%81%E6%B1%82.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E5%B0%8F%E7%BA%A2%E4%B9%A6/%E9%9D%A2%E8%AF%95%E9%A2%98%E4%B8%8E%E9%9D%A2%E7%BB%8F.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E5%B0%8F%E7%BA%A2%E4%B9%A6/%E7%9C%9F%E5%AE%9E%E9%9D%A2%E7%BB%8F-%E7%89%9B%E5%AE%A2%E5%AE%9E%E5%BD%95.md"
+  - ref: hunt-huawei
+    kind: research
+    question: "2026 年华为 AI Agent 岗与 LLM 应用岗的招聘要求、职级技能栈，以及该公司的真实面经与面试考点"
+    seeds:
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E5%8D%8E%E4%B8%BA/%E5%B2%97%E4%BD%8D%E8%A6%81%E6%B1%82.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E5%8D%8E%E4%B8%BA/%E9%9D%A2%E8%AF%95%E9%A2%98%E4%B8%8E%E9%9D%A2%E7%BB%8F.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E5%8D%8E%E4%B8%BA/%E7%9C%9F%E5%AE%9E%E9%9D%A2%E7%BB%8F-%E7%BD%91%E7%BB%9C%E5%AE%9E%E5%BD%95.md"
+  - ref: hunt-microsoft
+    kind: research
+    question: "2026 年微软 AI Agent 岗与 LLM 应用岗的招聘要求、职级技能栈，以及该公司的真实面经与面试考点"
+    seeds:
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E5%BE%AE%E8%BD%AF/%E5%B2%97%E4%BD%8D%E8%A6%81%E6%B1%82.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E5%BE%AE%E8%BD%AF/%E9%9D%A2%E8%AF%95%E9%A2%98%E4%B8%8E%E9%9D%A2%E7%BB%8F.md"
+  - ref: hunt-openai
+    kind: research
+    question: "2026 年OpenAI AI Agent 岗与 LLM 应用岗的招聘要求、职级技能栈，以及该公司的真实面经与面试考点"
+    seeds:
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/OpenAI/%E5%B2%97%E4%BD%8D%E8%A6%81%E6%B1%82.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/OpenAI/%E9%9D%A2%E8%AF%95%E9%A2%98%E4%B8%8E%E9%9D%A2%E7%BB%8F.md"
+  - ref: hunt-google
+    kind: research
+    question: "2026 年谷歌 AI Agent 岗与 LLM 应用岗的招聘要求、职级技能栈，以及该公司的真实面经与面试考点"
+    seeds:
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E8%B0%B7%E6%AD%8C/%E5%B2%97%E4%BD%8D%E8%A6%81%E6%B1%82.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E8%B0%B7%E6%AD%8C/%E9%9D%A2%E8%AF%95%E9%A2%98%E4%B8%8E%E9%9D%A2%E7%BB%8F.md"
+  - ref: hunt-antgroup
+    kind: research
+    question: "2026 年蚂蚁集团 AI Agent 岗与 LLM 应用岗的招聘要求、职级技能栈，以及该公司的真实面经与面试考点"
+    seeds:
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E8%9A%82%E8%9A%81%E9%9B%86%E5%9B%A2/%E5%B2%97%E4%BD%8D%E8%A6%81%E6%B1%82.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E8%9A%82%E8%9A%81%E9%9B%86%E5%9B%A2/%E9%9D%A2%E8%AF%95%E9%A2%98%E4%B8%8E%E9%9D%A2%E7%BB%8F.md"
+  - ref: hunt-general
+    kind: research
+    question: "AI Agent 岗系统设计题的考法与答题框架，以及跨公司通用的核心概念与 2025/2026 高频新题"
+    seeds:
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E9%80%9A%E7%94%A8%E7%9F%A5%E8%AF%86/%E7%B3%BB%E7%BB%9F%E8%AE%BE%E8%AE%A1%E9%9D%A2%E8%AF%95%E9%A2%98-%E8%BF%9B%E9%98%B6%E7%AF%87.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E9%80%9A%E7%94%A8%E7%9F%A5%E8%AF%86/%E6%A0%B8%E5%BF%83%E6%A6%82%E5%BF%B5%E8%AF%A6%E8%A7%A3%E4%B8%8E%E5%8F%82%E8%80%83%E7%AD%94%E6%A1%88.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E9%80%9A%E7%94%A8%E7%9F%A5%E8%AF%86/%E9%AB%98%E9%A2%91%E9%9D%A2%E8%AF%95%E6%96%B0%E9%A2%98-2025.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E9%80%9A%E7%94%A8%E7%9F%A5%E8%AF%86/%E6%8A%80%E6%9C%AF%E7%9F%A5%E8%AF%86%E7%82%B9%E6%B1%87%E6%80%BB.md"
+  - ref: hunt-projects
+    kind: research
+    question: "AI Agent 岗项目实战与实操考题：RAG 问答、多 Agent 协作、生产级 Agent、ReAct 各自要做到什么程度算过关"
+    seeds:
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E9%A1%B9%E7%9B%AE%E5%AE%9E%E6%88%98/01-RAG%E7%9F%A5%E8%AF%86%E9%97%AE%E7%AD%94%E7%B3%BB%E7%BB%9F.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E9%A1%B9%E7%9B%AE%E5%AE%9E%E6%88%98/02-%E5%A4%9AAgent%E5%8D%8F%E4%BD%9C%E7%B3%BB%E7%BB%9F.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E9%A1%B9%E7%9B%AE%E5%AE%9E%E6%88%98/03-%E7%94%9F%E4%BA%A7%E7%BA%A7Agent%E5%BA%94%E7%94%A8.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E9%A1%B9%E7%9B%AE%E5%AE%9E%E6%88%98/%E5%AE%9E%E6%93%8D%E8%80%83%E9%A2%98/03-ReAct%E6%A8%A1%E5%BC%8FAgent.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E9%A1%B9%E7%9B%AE%E5%AE%9E%E6%88%98/%E5%AE%9E%E6%93%8D%E8%80%83%E9%A2%98/01-%E6%99%BA%E8%83%BD%E6%96%87%E6%A1%A3%E9%97%AE%E7%AD%94Agent.md"
+
+constraints:
+  hard:
+    - id: C-matrix-has-rows-with-citation
+      kind: custom
+      target: output/internship-matrix.md
+      spec:
+        check: shell_command
+        command: "python3 -c \"import pathlib,re; p=pathlib.Path('_run/workspace/output/internship-matrix.md'); assert p.exists(), '矩阵不存在'; t=p.read_text(encoding='utf-8'); rows=[l for l in t.splitlines() if l.startswith('|') and 'hunt-' in l]; assert len(rows)>=8, f'带出处的岗位行只有{len(rows)}行，至少 8 行'; print('ok', len(rows))\""
+      rationale: "每条岗位信息必须挂出处；8 行是覆盖多家公司的下限"
+    - id: C-gap-separates-postdoc-from-intern
+      kind: custom
+      target: output/gap-analysis.md
+      spec:
+        check: shell_command
+        command: "python3 -c \"import pathlib; p=pathlib.Path('_run/workspace/output/gap-analysis.md'); assert p.exists(), '差距分析不存在'; t=p.read_text(encoding='utf-8'); assert len(t)>=2000, f'太短{len(t)}字'; assert ('社招' in t), '必须显式区隔社招与实习'; assert t.count('hunt-')>=5, f'出处引用只有{t.count(chr(104)+chr(117)+chr(110)+chr(116)+chr(45))}处'; print('ok', len(t))\""
+      rationale: "任务书的核心要求：把社招吓人项和实习真门槛分开写，且每条有出处"
+    - id: C-plan-weekly-with-citation
+      kind: custom
+      target: output/prepare-plan.md
+      spec:
+        check: shell_command
+        command: "python3 -c \"import pathlib,re; p=pathlib.Path('_run/workspace/output/prepare-plan.md'); assert p.exists(), '准备清单不存在'; t=p.read_text(encoding='utf-8'); w=re.findall(r'第\\s*\\d+\\s*周', t); assert len(w)>=8, f'周条目只有{len(w)}个，至少 8 个'; assert t.count('hunt-')>=8, f'带出处的条目不足'; print('ok', len(w))\""
+      rationale: "按周排且每条能对应到门槛出处，才算可执行"
+
+content_checks:
+  none: true
+  visibility: open
+
+limits: {max_rounds: 8}
+notes: |
+  ★ 这一版的唯一新要求是**视角切换**：同一批材料，从"社招要什么"改成"实习要什么、大三够不够"。
+  材料本身没变（缓存复用，不重爬），变的是读法。
+  ★ 最常见的失败是：把社招 JD 的硕士/顶会/3-5年经验直接写成实习门槛，
+  得出"我不够格"的结论 —— 这正是要避免的。

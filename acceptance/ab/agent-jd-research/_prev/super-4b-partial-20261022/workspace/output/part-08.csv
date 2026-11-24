@@ -1,0 +1,9 @@
+text,line,ref
+"""完整检索流程""",347,hunt-projects:1
+# Step 1: 混合检索，召回 top 20,348,hunt-projects:1
+"""查询改写，提升检索效果""",366,hunt-projects:1
+"""HyDE: 先生成假设性答案，用答案去检索""",387,hunt-projects:1
+RAG_PROMPT_TEMPLATE = """你是一个专业的知识问答助手。请严格根据以下参考资料回答用户问题。,400,hunt-projects:1
+"""格式化检索结果，带引用编号""",419,hunt-projects:1
+### 4.5 完整 RAG Chain,431,hunt-projects:1
+c

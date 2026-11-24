@@ -23,6 +23,8 @@ are valid ``Subtask.axis`` values but have no data source in the model yet.
 
 from __future__ import annotations
 
+import os
+
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import replace
 
@@ -521,6 +523,20 @@ def split_by_field(
     )
 
 
+
+def _block_goal(contract: TaskContract, deliverable_name: str) -> str:
+    """块目标从哪里来。
+
+    默认由交付物名生成（``produce 'x'``）—— 那是**完成判据的地址**，不是任务语义。
+    调度层若显式给了任务目标（``BB6_BLOCK_GOAL=task``），就用它：
+    目标归调度层，交付物只做写区约束与判据核对（先验：memdoor WORKFLOWS.md:37-38
+    把 prompt 与 target 分成两个字段；Terminal-Bench 的 task 定义里没有 deliverables）。
+    """
+    if os.environ.get("BB6_BLOCK_GOAL") == "task" and contract.goal.strip():
+        return contract.goal.strip()
+    return f"produce {deliverable_name!r}"
+
+
 def split_single(
     contract: TaskContract,
     ontology: Ontology,
@@ -538,7 +554,7 @@ def split_single(
         blocks.append(
             Subtask(
                 id=f"T-{index:02d}",
-                goal=f"produce {deliverable.name!r}",
+                goal=_block_goal(contract, deliverable.name),
                 inputs=(),
                 output=deliverable.name,
                 contract_ref=contract.task_id,

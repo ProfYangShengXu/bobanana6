@@ -1,0 +1,15 @@
+text
+hunt-bytedance:4:96 | 字节广告agent面经一二面：内部skill平台（上传/下载/发布）+本地runtime；skill vs Function Call
+hunt-bytedance:4:85 | 宏图智能一面：agent调tool原理；tool/cli/mcp区别；mcp原理；spring mvc；er图；慢查询
+"hunt-bytedance:4:72,77 | 评论：“抖音智能客服”这是AI agent嘛；demo按代码块讲还是展示思考调用回答"
+hunt-general:1:5-10 | 客服Agent：升级边界何时转人工、知识检索策略、多轮状态管理、合规
+hunt-general:1:19-30 | RAG系统10万文档：分块、向量库选型、检索质量评估；记忆压缩淘汰+跨会话持久化
+hunt-general:1:44-60 | 编排串行/并行/DAG、重试超时、注册发现；工具调用+MCP；跨千次调用控成本
+hunt-general:1:68-78 | 测试框架回归/mock LLM；企业级多租户/RBAC/审计/灰度
+hunt-general:2:219-235 | MCP纵向Agent↔工具 vs A2A横向Agent↔Agent，互补、均JSON-RPC 2.0
+hunt-general:2:246-266 | 高并发：队列→语义缓存/vLLM Continuous Batching/Milvus/异步工具→SSE+降级
+"hunt-general:2:107-115,278-286 | 召回六招HyDE/混合BM25/rerank/GraphRAG；幻觉六招含Self-Consistency"
+"hunt-general:3:15,27,39 | MCP Host/Client/Server(stdio+SSE)；Prompt Injection四类；Harness三态+Checkpoint"
+"hunt-general:3:5-9,33,45,51 | Context Engineering≠Prompt Engineering；FC能力层/ReAct策略层；跨模型抽象层"
+"hunt-general:4:16-29,50-53 | LangGraph状态机→生产级、AutoGen等多Agent；Recall@K/MRR/NDCG、RAGAS"
+hunt-general:10-13 | 4份材料general:1~4，T3 direct、无降级

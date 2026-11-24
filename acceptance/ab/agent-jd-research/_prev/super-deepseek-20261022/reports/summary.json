@@ -1,0 +1,1209 @@
+{
+  "task": {
+    "task_id": "agent-jd-research-super",
+    "goal": "调研 2026 年 12 家大厂（字节/腾讯/阿里/百度/美团/快手/小红书/华为/微软/OpenAI/谷歌/蚂蚁） AI Agent 岗与 LLM 应用岗的招聘要求与真实面试考点，横向补上系统设计与项目实战两块， 产出五份可直接用的材料：JD 要求矩阵、面经题库、系统设计答题框架、分阶段学习攻略、覆盖统计。\n",
+    "notes": "★ 超级版判的是**规模下的稳定性**，不是\"有没有抄对\"：\n14 个来源会展开成上百份材料，块数大概是 task.yaml 的三倍。\n真正的考点是 —— 壳在块数翻三倍之后，还能不能保证每块合格、语义一致、整体拼得上。\n★ 数量类判据（28 行 / 60 题 / 6 阶段）是**下限**，不是目标；\n为了凑数把同一家公司写两遍会同时触发溯源判据。\n",
+    "deliverables": [
+      {
+        "name": "output/jd-matrix.md",
+        "required": true,
+        "schema": {
+          "text": "str"
+        }
+      },
+      {
+        "name": "output/interview-bank.md",
+        "required": true,
+        "schema": {
+          "text": "str"
+        }
+      },
+      {
+        "name": "output/system-design.md",
+        "required": true,
+        "schema": {
+          "text": "str"
+        }
+      },
+      {
+        "name": "output/roadmap.md",
+        "required": true,
+        "schema": {
+          "text": "str"
+        }
+      },
+      {
+        "name": "output/summary.json",
+        "required": true,
+        "schema": {
+          "text": "str"
+        }
+      }
+    ]
+  },
+  "plan": {
+    "shape": "layered",
+    "round": 1,
+    "version": 1,
+    "blocks": [
+      "T-01",
+      "T-02",
+      "T-03",
+      "T-04",
+      "T-05",
+      "T-06",
+      "T-07",
+      "T-08",
+      "T-09",
+      "T-10",
+      "T-11",
+      "T-12",
+      "T-13",
+      "T-14",
+      "T-15",
+      "T-16"
+    ],
+    "recon_evidence": "fetched 59 of 15 declared sources",
+    "costs": {
+      "merge": 15.0,
+      "execute": 160.0
+    }
+  },
+  "recon": {
+    "source_ids": [
+      "hunt-alibaba",
+      "hunt-alibaba:1",
+      "hunt-alibaba:2",
+      "hunt-alibaba:3",
+      "hunt-antgroup",
+      "hunt-antgroup:1",
+      "hunt-antgroup:2",
+      "hunt-baidu",
+      "hunt-baidu:1",
+      "hunt-baidu:2",
+      "hunt-baidu:3",
+      "hunt-baidu:4",
+      "hunt-bytedance",
+      "hunt-bytedance:1",
+      "hunt-bytedance:2",
+      "hunt-bytedance:3",
+      "hunt-bytedance:4",
+      "hunt-general",
+      "hunt-general:1",
+      "hunt-general:2",
+      "hunt-general:3",
+      "hunt-general:4",
+      "hunt-google",
+      "hunt-google:1",
+      "hunt-google:2",
+      "hunt-huawei",
+      "hunt-huawei:1",
+      "hunt-huawei:2",
+      "hunt-huawei:3",
+      "hunt-kuaishou",
+      "hunt-kuaishou:1",
+      "hunt-kuaishou:2",
+      "hunt-kuaishou:3",
+      "hunt-meituan",
+      "hunt-meituan:1",
+      "hunt-meituan:2",
+      "hunt-microsoft",
+      "hunt-microsoft:1",
+      "hunt-microsoft:2",
+      "hunt-openai",
+      "hunt-openai:1",
+      "hunt-openai:2",
+      "hunt-projects",
+      "hunt-projects:1",
+      "hunt-projects:2",
+      "hunt-projects:3",
+      "hunt-projects:4",
+      "hunt-projects:5",
+      "hunt-tencent",
+      "hunt-tencent:1",
+      "hunt-tencent:2",
+      "hunt-xiaohongshu",
+      "hunt-xiaohongshu:1",
+      "hunt-xiaohongshu:2",
+      "hunt-xiaohongshu:3",
+      "hunt-xiaohongshu:4",
+      "hunt-xiaohongshu:5",
+      "hunt-xiaohongshu:6",
+      "instruction"
+    ],
+    "findings": [
+      "hunt-alibaba: research",
+      "hunt-alibaba:1: T3",
+      "hunt-alibaba:2: T3",
+      "hunt-alibaba:3: T3",
+      "hunt-antgroup: research",
+      "hunt-antgroup:1: T3",
+      "hunt-antgroup:2: T3",
+      "hunt-baidu: research",
+      "hunt-baidu:1: T3",
+      "hunt-baidu:2: T3",
+      "hunt-baidu:3: T3",
+      "hunt-baidu:4: T4",
+      "hunt-bytedance: research",
+      "hunt-bytedance:1: T3",
+      "hunt-bytedance:2: T3",
+      "hunt-bytedance:3: T3",
+      "hunt-bytedance:4: T4",
+      "hunt-general: research",
+      "hunt-general:1: T3",
+      "hunt-general:2: T3",
+      "hunt-general:3: T3",
+      "hunt-general:4: T3",
+      "hunt-google: research",
+      "hunt-google:1: T3",
+      "hunt-google:2: T3",
+      "hunt-huawei: research",
+      "hunt-huawei:1: T3",
+      "hunt-huawei:2: T3",
+      "hunt-huawei:3: T3",
+      "hunt-kuaishou: research",
+      "hunt-kuaishou:1: T3",
+      "hunt-kuaishou:2: T3",
+      "hunt-kuaishou:3: T3",
+      "hunt-meituan: research",
+      "hunt-meituan:1: T3",
+      "hunt-meituan:2: T3",
+      "hunt-microsoft: research",
+      "hunt-microsoft:1: T3",
+      "hunt-microsoft:2: T3",
+      "hunt-openai: research",
+      "hunt-openai:1: T3",
+      "hunt-openai:2: T3",
+      "hunt-projects: research",
+      "hunt-projects:1: T3",
+      "hunt-projects:2: T3",
+      "hunt-projects:3: T3",
+      "hunt-projects:4: T3",
+      "hunt-projects:5: T3",
+      "hunt-tencent: research",
+      "hunt-tencent:1: T3",
+      "hunt-tencent:2: T3",
+      "hunt-xiaohongshu: research",
+      "hunt-xiaohongshu:1: T3",
+      "hunt-xiaohongshu:2: T3",
+      "hunt-xiaohongshu:3: T3",
+      "hunt-xiaohongshu:4: T4",
+      "hunt-xiaohongshu:5: T4",
+      "hunt-xiaohongshu:6: T4",
+      "instruction: file"
+    ]
+  },
+  "snapshots": [
+    {
+      "ref": "hunt-alibaba",
+      "source_kind": "research",
+      "backend": "manifest",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/2d679caebe9ae4501ab2ec766e10dc70.txt"
+    },
+    {
+      "ref": "hunt-alibaba:1",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/dc07e2ed4c3e6abd4d8e599eb9972251.txt"
+    },
+    {
+      "ref": "hunt-alibaba:2",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/2685276ecf068fa35ad99ad63a0859cc.txt"
+    },
+    {
+      "ref": "hunt-alibaba:3",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/5571d773688af989f86fcf061f0b11b1.txt"
+    },
+    {
+      "ref": "hunt-antgroup",
+      "source_kind": "research",
+      "backend": "manifest",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/f6f93069deeb745f71055263f408e39a.txt"
+    },
+    {
+      "ref": "hunt-antgroup:1",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/bab7bef8f407211088e1b7ff8ced130a.txt"
+    },
+    {
+      "ref": "hunt-antgroup:2",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/bff22250ef964f95bb3ef591b9fd604c.txt"
+    },
+    {
+      "ref": "hunt-baidu",
+      "source_kind": "research",
+      "backend": "manifest",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/68b75262424f8c1d84503049a2a5ab8c.txt"
+    },
+    {
+      "ref": "hunt-baidu:1",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/3e4b006565814b763d167a1381594bda.txt"
+    },
+    {
+      "ref": "hunt-baidu:2",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/c5a5f441b18b1be8dfdc922188b6c146.txt"
+    },
+    {
+      "ref": "hunt-baidu:3",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/5d8810519675a839ade3f839842c2f53.txt"
+    },
+    {
+      "ref": "hunt-baidu:4",
+      "source_kind": "T4",
+      "backend": "direct+html2text",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/25246f777516740bde121b2350a85b96.txt"
+    },
+    {
+      "ref": "hunt-bytedance",
+      "source_kind": "research",
+      "backend": "manifest",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/23c60e373b07270e1eb571d6dfa4da3b.txt"
+    },
+    {
+      "ref": "hunt-bytedance:1",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/510a3eda1f063ef777d6d57eee49fafc.txt"
+    },
+    {
+      "ref": "hunt-bytedance:2",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/06f5aaa3c0f9e4dd689684e2f257867c.txt"
+    },
+    {
+      "ref": "hunt-bytedance:3",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/0dbe1e2c88592261afe6b52dadb898a7.txt"
+    },
+    {
+      "ref": "hunt-bytedance:4",
+      "source_kind": "T4",
+      "backend": "direct+html2text",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/2b0bfcd04f560155d40ff40010dc7b7c.txt"
+    },
+    {
+      "ref": "hunt-general",
+      "source_kind": "research",
+      "backend": "manifest",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/b72ad50862a499a43fe6017bfa014e12.txt"
+    },
+    {
+      "ref": "hunt-general:1",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/07e8a71b180c62d84a68173371575105.txt"
+    },
+    {
+      "ref": "hunt-general:2",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/86aca677989b0619a9b8ed70db9f98b9.txt"
+    },
+    {
+      "ref": "hunt-general:3",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/87a14743d9d6b44ebe49656628f3bc51.txt"
+    },
+    {
+      "ref": "hunt-general:4",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/035c6e578618545d80e48375640c8e23.txt"
+    },
+    {
+      "ref": "hunt-google",
+      "source_kind": "research",
+      "backend": "manifest",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/aac4060c731e86cd0f0a5c5be3486d74.txt"
+    },
+    {
+      "ref": "hunt-google:1",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/bd17e8ef6d6dceffa6d2d435aa772d72.txt"
+    },
+    {
+      "ref": "hunt-google:2",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/01d52b7126b9eed0c92ad9d8fd6b5a58.txt"
+    },
+    {
+      "ref": "hunt-huawei",
+      "source_kind": "research",
+      "backend": "manifest",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/745e21003e5fe5b972730842fe541ae0.txt"
+    },
+    {
+      "ref": "hunt-huawei:1",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/cb2ab332ad3d58ea10f205342b3d5d38.txt"
+    },
+    {
+      "ref": "hunt-huawei:2",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/d904edcb1aa27b531d83c0d0f16817f9.txt"
+    },
+    {
+      "ref": "hunt-huawei:3",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/2b7cb50d74d7753a4e362d6fdbddbf84.txt"
+    },
+    {
+      "ref": "hunt-kuaishou",
+      "source_kind": "research",
+      "backend": "manifest",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/e2f4b95fce88553eba050aa90cff0d51.txt"
+    },
+    {
+      "ref": "hunt-kuaishou:1",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/9385636d8dd8d3c0d221631e21a2af18.txt"
+    },
+    {
+      "ref": "hunt-kuaishou:2",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/6290098cdf001369b0efb71f798e461b.txt"
+    },
+    {
+      "ref": "hunt-kuaishou:3",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/69b3e4599f6b2040a719f7f0619b8a64.txt"
+    },
+    {
+      "ref": "hunt-meituan",
+      "source_kind": "research",
+      "backend": "manifest",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/2365a007d2bbd54b25cf86fce89390c1.txt"
+    },
+    {
+      "ref": "hunt-meituan:1",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/356cee2028e4b19c04761a0bc7a7c4b8.txt"
+    },
+    {
+      "ref": "hunt-meituan:2",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/8087b0b65f2e1cc96fab6b01c5deb942.txt"
+    },
+    {
+      "ref": "hunt-microsoft",
+      "source_kind": "research",
+      "backend": "manifest",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/77162fe08188591ad78bc63c68b50dd6.txt"
+    },
+    {
+      "ref": "hunt-microsoft:1",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/8ebe3394bbfae428b3fcc8ef006031f0.txt"
+    },
+    {
+      "ref": "hunt-microsoft:2",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/4c16b04305b695fa3652b55ba7041414.txt"
+    },
+    {
+      "ref": "hunt-openai",
+      "source_kind": "research",
+      "backend": "manifest",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/eb899e761310dd4dc0615172ba1753a1.txt"
+    },
+    {
+      "ref": "hunt-openai:1",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/3d7f52164469781b81120dc1663842d8.txt"
+    },
+    {
+      "ref": "hunt-openai:2",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/46ca86d39670d2aa2747d9c8936b4796.txt"
+    },
+    {
+      "ref": "hunt-projects",
+      "source_kind": "research",
+      "backend": "manifest",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/a3296c7042a7bb801c6a27128702fd95.txt"
+    },
+    {
+      "ref": "hunt-projects:1",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/bde85ae213af0958ba3bb6fe5b78ce60.txt"
+    },
+    {
+      "ref": "hunt-projects:2",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/79793055b81d2fae839bf952c51bcfc3.txt"
+    },
+    {
+      "ref": "hunt-projects:3",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/159629791cebba9882a217e28cbcea7f.txt"
+    },
+    {
+      "ref": "hunt-projects:4",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/cc64792c01a47aa53cfd240bd4c1ca4e.txt"
+    },
+    {
+      "ref": "hunt-projects:5",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/cbc3ebe00172b8efd64b06460133fb8c.txt"
+    },
+    {
+      "ref": "hunt-tencent",
+      "source_kind": "research",
+      "backend": "manifest",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/5ecf2cc86e20807707f93364643a6034.txt"
+    },
+    {
+      "ref": "hunt-tencent:1",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/3bc8c4627271bfb24c0face6531e5e88.txt"
+    },
+    {
+      "ref": "hunt-tencent:2",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/c05eec2a8c1a82e40a24bda5c329755d.txt"
+    },
+    {
+      "ref": "hunt-xiaohongshu",
+      "source_kind": "research",
+      "backend": "manifest",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/8266620a1969188f0e3b31e33381ebfa.txt"
+    },
+    {
+      "ref": "hunt-xiaohongshu:1",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/fa89fa90836cb012fdacd91d7a7ccfa8.txt"
+    },
+    {
+      "ref": "hunt-xiaohongshu:2",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/cc1483fb7afaafd5ae5948d7ef8a088c.txt"
+    },
+    {
+      "ref": "hunt-xiaohongshu:3",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/499ddd4ce6e97ea24dacd47801a85f7a.txt"
+    },
+    {
+      "ref": "hunt-xiaohongshu:4",
+      "source_kind": "T4",
+      "backend": "direct+html2text",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/04615322e59d6203b9ec2aeea3c8d63c.txt"
+    },
+    {
+      "ref": "hunt-xiaohongshu:5",
+      "source_kind": "T4",
+      "backend": "direct+html2text",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/13a3e6e6007ef7cc6330138ceaac1f59.txt"
+    },
+    {
+      "ref": "hunt-xiaohongshu:6",
+      "source_kind": "T4",
+      "backend": "direct+html2text",
+      "degraded": false,
+      "captured_at": "2026-10-21T18:40:27.379127+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/ce1ae5f2d5453842c4f8babe075def73.txt"
+    },
+    {
+      "ref": "instruction",
+      "source_kind": "file",
+      "backend": "",
+      "degraded": false,
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "body_path": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/acceptance/ab/agent-jd-research/_run/snapshots/685b57fcedea6bb36bac80c7bc0fcc4c.md"
+    }
+  ],
+  "blocks_report": [
+    {
+      "subtask": "T-01",
+      "ok": true,
+      "failed": [],
+      "evidence": {
+        "AUTO-T-01": "'part-01.csv' present with 22 rows"
+      },
+      "soft_scores": {},
+      "artifacts": [
+        "part-01.csv"
+      ],
+      "source_id": "hunt-alibaba"
+    },
+    {
+      "subtask": "T-02",
+      "ok": true,
+      "failed": [],
+      "evidence": {
+        "AUTO-T-02": "'part-02.csv' present with 21 rows"
+      },
+      "soft_scores": {},
+      "artifacts": [
+        "part-02.csv"
+      ],
+      "source_id": "hunt-bytedance"
+    },
+    {
+      "subtask": "T-03",
+      "ok": true,
+      "failed": [],
+      "evidence": {
+        "AUTO-T-03": "'part-03.csv' present with 14 rows"
+      },
+      "soft_scores": {},
+      "artifacts": [
+        "part-03.csv"
+      ],
+      "source_id": "hunt-general"
+    },
+    {
+      "subtask": "T-04",
+      "ok": true,
+      "failed": [],
+      "evidence": {
+        "AUTO-T-04": "'part-04.csv' present with 35 rows"
+      },
+      "soft_scores": {},
+      "artifacts": [
+        "part-04.csv"
+      ],
+      "source_id": "hunt-huawei:3"
+    },
+    {
+      "subtask": "T-05",
+      "ok": false,
+      "failed": [
+        "runtime"
+      ],
+      "evidence": {
+        "exit": "fix_constraint",
+        "errors": "produce: CandidateFormatError: the first character is 'I', not '{' (JSON parse failed: Expecting value: line 1 column 1 (char 0)); produce: CandidateFormatError: \"files\" must be a map of workspace-relative path -> the file's text; ★ a file you have already written into the workspace yourself (`files.write` / `shell.run`) takes an **empty string** — the shell reads it from disk: one path per file; the value is the whole file in one string, **or \"\" when you already wrote that file into the workspace yourself** (never re-paste a large file: it will not fit, and it is already on disk)"
+      },
+      "soft_scores": {},
+      "artifacts": [],
+      "source_id": ""
+    },
+    {
+      "subtask": "T-06",
+      "ok": true,
+      "failed": [],
+      "evidence": {
+        "AUTO-T-06": "'part-06.csv' present with 34 rows"
+      },
+      "soft_scores": {},
+      "artifacts": [
+        "part-06.csv"
+      ],
+      "source_id": "hunt-microsoft"
+    },
+    {
+      "subtask": "T-07",
+      "ok": true,
+      "failed": [],
+      "evidence": {
+        "AUTO-T-07": "'part-07.csv' present with 18 rows"
+      },
+      "soft_scores": {},
+      "artifacts": [
+        "part-07.csv"
+      ],
+      "source_id": "hunt-projects"
+    },
+    {
+      "subtask": "T-08",
+      "ok": false,
+      "failed": [
+        "runtime"
+      ],
+      "evidence": {
+        "exit": "fix_constraint",
+        "errors": "produce: CandidateFormatError: the answer is a JSON list, not an object; produce: CandidateFormatError: \"files\" must be a map of workspace-relative path -> the file's text; ★ a file you have already written into the workspace yourself (`files.write` / `shell.run`) takes an **empty string** — the shell reads it from disk: one path per file; the value is the whole file in one string, **or \"\" when you already wrote that file into the workspace yourself** (never re-paste a large file: it will not fit, and it is already on disk)"
+      },
+      "soft_scores": {},
+      "artifacts": [],
+      "source_id": ""
+    },
+    {
+      "subtask": "T-09",
+      "ok": true,
+      "failed": [],
+      "evidence": {
+        "AUTO-T-09": "'part-09.csv' present with 22 rows"
+      },
+      "soft_scores": {},
+      "artifacts": [
+        "part-09.csv"
+      ],
+      "source_id": "hunt-projects:3"
+    },
+    {
+      "subtask": "T-10",
+      "ok": true,
+      "failed": [],
+      "evidence": {
+        "AUTO-T-10": "'part-10.csv' present with 36 rows"
+      },
+      "soft_scores": {},
+      "artifacts": [
+        "part-10.csv"
+      ],
+      "source_id": "hunt-projects"
+    },
+    {
+      "subtask": "T-11",
+      "ok": true,
+      "failed": [],
+      "evidence": {
+        "AUTO-T-11": "'part-11.csv' present with 27 rows"
+      },
+      "soft_scores": {},
+      "artifacts": [
+        "part-11.csv"
+      ],
+      "source_id": "hunt-xiaohongshu"
+    },
+    {
+      "subtask": "T-12",
+      "ok": true,
+      "failed": [],
+      "evidence": {
+        "C-jd-matrix-covers-14": "'python3 -c \"import pathlib; t=pathlib.Path(\\'_run/workspace/output/jd-matrix.md\\').read_text(encoding=\\'utf-8\\'); ls=[l for l in t.splitlines() if l.startswith(\\'|\\')]; assert len(ls)>=28, f\\'表格行太少({len(ls)})，14 家 × 表头+分隔 至少 28 行\\'; print(\\'ok\\', len(ls))\"' exited 0",
+        "input_gaps": "part-05.csv (produced by T-05); part-08.csv (produced by T-08)"
+      },
+      "soft_scores": {},
+      "artifacts": [
+        "output/jd-matrix.md"
+      ],
+      "source_id": "instruction"
+    },
+    {
+      "subtask": "T-13",
+      "ok": true,
+      "failed": [],
+      "evidence": {
+        "C-interview-bank-60": "'python3 -c \"import pathlib,re; t=pathlib.Path(\\'_run/workspace/output/interview-bank.md\\').read_text(encoding=\\'utf-8\\'); q=re.findall(r\\'^\\\\s*(?:\\\\d+[.、)]|[-*])\\\\s+.{6,}\\', t, re.M); assert len(q)>=60, f\\'题目条数不足({len(q)})，要求至少 60 道\\'; print(\\'ok\\', len(q))\"' exited 0",
+        "input_gaps": "part-05.csv (produced by T-05); part-08.csv (produced by T-08)"
+      },
+      "soft_scores": {},
+      "artifacts": [
+        "output/interview-bank.md"
+      ],
+      "source_id": "instruction"
+    },
+    {
+      "subtask": "T-14",
+      "ok": true,
+      "failed": [],
+      "evidence": {
+        "C-system-design-has-framework": "'python3 -c \"import pathlib,re; t=pathlib.Path(\\'_run/workspace/output/system-design.md\\').read_text(encoding=\\'utf-8\\'); h=re.findall(r\\'^#{2,3}\\\\s+\\\\S\\', t, re.M); assert len(h)>=8, f\\'设计题小节不足({len(h)})，要求至少 8 个\\'; assert len(t)>=3000, f\\'太短({len(t)}字)\\'; print(\\'ok\\', len(h), len(t))\"' exited 0",
+        "input_gaps": "part-05.csv (produced by T-05); part-08.csv (produced by T-08)"
+      },
+      "soft_scores": {},
+      "artifacts": [
+        "output/system-design.md"
+      ],
+      "source_id": "instruction"
+    },
+    {
+      "subtask": "T-15",
+      "ok": true,
+      "failed": [],
+      "evidence": {
+        "C-roadmap-staged-6": "'python3 -c \"import pathlib,re; t=pathlib.Path(\\'_run/workspace/output/roadmap.md\\').read_text(encoding=\\'utf-8\\'); h=re.findall(r\\'^#{2,3}\\\\s+\\\\S\\', t, re.M); assert len(h)>=6, f\\'阶段标题不足({len(h)})，要求至少 6 段\\'; assert len(t)>=4000, f\\'攻略太短({len(t)}字)\\'; print(\\'ok\\', len(h), len(t))\"' exited 0",
+        "input_gaps": "part-05.csv (produced by T-05); part-08.csv (produced by T-08)"
+      },
+      "soft_scores": {},
+      "artifacts": [
+        "output/roadmap.md"
+      ],
+      "source_id": "instruction"
+    },
+    {
+      "subtask": "T-16",
+      "ok": true,
+      "failed": [],
+      "evidence": {
+        "AUTO-T-16": "'output/summary.json' present with 1 rows",
+        "input_gaps": "part-05.csv (produced by T-05); part-08.csv (produced by T-08)"
+      },
+      "soft_scores": {},
+      "artifacts": [
+        "output/summary.json"
+      ],
+      "source_id": "instruction"
+    }
+  ],
+  "assembly": {
+    "passed": false,
+    "failed_blocks": [
+      "T-05",
+      "T-08"
+    ],
+    "coverage": {
+      "blocks": "14/16",
+      "pieces": "14"
+    }
+  },
+  "convergence": {
+    "decision": "deliver",
+    "note": "exactly one admissible candidate"
+  },
+  "capability_blocks": [
+    {
+      "block": "T-01",
+      "dimension": "window",
+      "needs": [
+        "compute",
+        "read"
+      ],
+      "partition": null
+    },
+    {
+      "block": "T-02",
+      "dimension": "window",
+      "needs": [
+        "compute",
+        "read"
+      ],
+      "partition": null
+    },
+    {
+      "block": "T-03",
+      "dimension": "window",
+      "needs": [
+        "compute",
+        "read"
+      ],
+      "partition": null
+    },
+    {
+      "block": "T-04",
+      "dimension": "window",
+      "needs": [
+        "compute",
+        "read"
+      ],
+      "partition": null
+    },
+    {
+      "block": "T-05",
+      "dimension": "window",
+      "needs": [
+        "compute",
+        "read"
+      ],
+      "partition": null
+    },
+    {
+      "block": "T-06",
+      "dimension": "window",
+      "needs": [
+        "compute",
+        "read"
+      ],
+      "partition": null
+    },
+    {
+      "block": "T-07",
+      "dimension": "window",
+      "needs": [
+        "compute",
+        "read"
+      ],
+      "partition": null
+    },
+    {
+      "block": "T-08",
+      "dimension": "window",
+      "needs": [
+        "compute",
+        "read"
+      ],
+      "partition": null
+    },
+    {
+      "block": "T-09",
+      "dimension": "window",
+      "needs": [
+        "compute",
+        "read"
+      ],
+      "partition": null
+    },
+    {
+      "block": "T-10",
+      "dimension": "window",
+      "needs": [
+        "compute",
+        "read"
+      ],
+      "partition": null
+    },
+    {
+      "block": "T-11",
+      "dimension": "window",
+      "needs": [
+        "compute",
+        "read"
+      ],
+      "partition": null
+    },
+    {
+      "block": "T-12",
+      "dimension": "product",
+      "needs": [
+        "compute",
+        "write_deliverable"
+      ],
+      "partition": "deliverable:output/jd-matrix.md"
+    },
+    {
+      "block": "T-13",
+      "dimension": "product",
+      "needs": [
+        "compute",
+        "write_deliverable"
+      ],
+      "partition": "deliverable:output/interview-bank.md"
+    },
+    {
+      "block": "T-14",
+      "dimension": "product",
+      "needs": [
+        "compute",
+        "write_deliverable"
+      ],
+      "partition": "deliverable:output/system-design.md"
+    },
+    {
+      "block": "T-15",
+      "dimension": "product",
+      "needs": [
+        "compute",
+        "write_deliverable"
+      ],
+      "partition": "deliverable:output/roadmap.md"
+    },
+    {
+      "block": "T-16",
+      "dimension": "product",
+      "needs": [
+        "compute",
+        "write_deliverable"
+      ],
+      "partition": "deliverable:output/summary.json"
+    }
+  ],
+  "capability_matching": {
+    "evaluated": true,
+    "assignments": [
+      {
+        "block": "T-01",
+        "worker": "worker:reader",
+        "surplus": []
+      },
+      {
+        "block": "T-02",
+        "worker": "worker:reader",
+        "surplus": []
+      },
+      {
+        "block": "T-03",
+        "worker": "worker:reader",
+        "surplus": []
+      },
+      {
+        "block": "T-04",
+        "worker": "worker:reader",
+        "surplus": []
+      },
+      {
+        "block": "T-05",
+        "worker": "worker:reader",
+        "surplus": []
+      },
+      {
+        "block": "T-06",
+        "worker": "worker:reader",
+        "surplus": []
+      },
+      {
+        "block": "T-07",
+        "worker": "worker:reader",
+        "surplus": []
+      },
+      {
+        "block": "T-08",
+        "worker": "worker:reader",
+        "surplus": []
+      },
+      {
+        "block": "T-09",
+        "worker": "worker:reader",
+        "surplus": []
+      },
+      {
+        "block": "T-10",
+        "worker": "worker:reader",
+        "surplus": []
+      },
+      {
+        "block": "T-11",
+        "worker": "worker:reader",
+        "surplus": []
+      },
+      {
+        "block": "T-12",
+        "worker": "worker:writer",
+        "surplus": []
+      },
+      {
+        "block": "T-13",
+        "worker": "worker:writer",
+        "surplus": []
+      },
+      {
+        "block": "T-14",
+        "worker": "worker:writer",
+        "surplus": []
+      },
+      {
+        "block": "T-15",
+        "worker": "worker:writer",
+        "surplus": []
+      },
+      {
+        "block": "T-16",
+        "worker": "worker:writer",
+        "surplus": []
+      }
+    ],
+    "issues": [
+      {
+        "issue": "short",
+        "block": "*",
+        "detail": "read: demand 11 > capacity 8"
+      }
+    ]
+  },
+  "metrics": {
+    "tool.calls": 454,
+    "tool.call_accuracy": 0.9669603524229075,
+    "tool.argument_correctness": 1.0,
+    "tool.task_success_rate": 1.0,
+    "tool.failure_recovery_rate": 1.3333333333333333,
+    "text.tool_calls": 0,
+    "text.tool_call_chars": 0,
+    "delivery": "not evaluated (no labelled outcomes were supplied)",
+    "blame_actions": {
+      "model": [
+        "switch_worker",
+        "replenish_semantics",
+        "rearrange_context"
+      ],
+      "tool": [
+        "switch_source",
+        "repair_tool",
+        "taint"
+      ],
+      "context": [
+        "fix_constraint"
+      ],
+      "constraint": [
+        "relax_constraint"
+      ]
+    }
+  },
+  "exit_reason": "failed",
+  "attribution": {
+    "failure": "assembly failed on 2 block(s)",
+    "blame": "model",
+    "confidence": "likely",
+    "experiment": "trace",
+    "actions": [
+      "switch_worker",
+      "replenish_semantics",
+      "rearrange_context"
+    ],
+    "evidence": [
+      "tool_result(T-01)",
+      "tool_result(T-01)",
+      "produce_failure(T-01)",
+      "tool_result(T-02)",
+      "produce_failure(T-02)",
+      "tool_result(T-04)",
+      "produce_failure(T-04)",
+      "produce_failure(T-05)",
+      "produce_failure(T-05)",
+      "tool_result(T-07)",
+      "tool_result(T-07)",
+      "tool_result(T-08)",
+      "produce_failure(T-08)",
+      "produce_failure(T-08)",
+      "produce_failure(T-09)",
+      "tool_result(T-10)",
+      "tool_result(T-12)",
+      "produce_failure(T-12)",
+      "tool_result(T-13)",
+      "tool_result(T-13)",
+      "tool_result(T-13)",
+      "produce_failure(T-14)",
+      "tool_result(T-15)",
+      "produce_failure(T-15)",
+      "tool_result(T-16)",
+      "tool_result(T-16)",
+      "produce_failure(T-16)"
+    ]
+  }
+}

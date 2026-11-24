@@ -1,0 +1,1151 @@
+{
+  "task": {
+    "task_id": "agent-jd-research",
+    "goal": "调研 2026 年大厂（字节/腾讯/阿里/百度/美团/快手/小红书/华为/微软/OpenAI 等） AI Agent 岗与 LLM 应用岗的**招聘要求**与**真实面试考点**， 产出三份可直接用的材料：JD 要求矩阵、面经题库、以及一套分阶段的学习攻略。\n",
+    "notes": "★ 这道题判的是**研究 + 综合**，不是\"有没有抄对\"：\n材料是真实网页，内容会变、来源会互相重叠，所以判据落在\n**结构**（矩阵有公司、题库有题、攻略分段）而不是\"某个具体句子对不对\"。\n★ 每份材料里的**出处引用**由块的溯源机制管（引用要能指到具体来源行）。\n",
+    "deliverables": [
+      {
+        "name": "output/jd-matrix.md",
+        "required": true,
+        "schema": {
+          "text": "str"
+        }
+      },
+      {
+        "name": "output/interview-bank.md",
+        "required": true,
+        "schema": {
+          "text": "str"
+        }
+      },
+      {
+        "name": "output/roadmap.md",
+        "required": true,
+        "schema": {
+          "text": "str"
+        }
+      },
+      {
+        "name": "output/summary.json",
+        "required": true,
+        "schema": {
+          "text": "str"
+        }
+      }
+    ]
+  },
+  "plan": {
+    "shape": "layered",
+    "round": 1,
+    "version": 1,
+    "blocks": [
+      "T-01",
+      "T-02",
+      "T-03",
+      "T-04",
+      "T-05",
+      "T-06",
+      "T-07",
+      "T-08",
+      "T-09",
+      "T-10",
+      "T-11",
+      "T-12",
+      "T-13",
+      "T-14",
+      "T-15",
+      "T-16",
+      "T-17",
+      "T-18",
+      "T-19",
+      "T-20"
+    ],
+    "recon_evidence": "fetched 29 of 6 declared sources",
+    "costs": {
+      "merge": 19.0,
+      "execute": 200.0
+    }
+  },
+  "recon": {
+    "source_ids": [
+      "hunt-compare",
+      "hunt-compare:1",
+      "hunt-compare:2",
+      "hunt-compare:3",
+      "hunt-interview",
+      "hunt-interview:1",
+      "hunt-interview:2",
+      "hunt-interview:3",
+      "hunt-interview:4",
+      "hunt-interview:5",
+      "hunt-interview:6",
+      "hunt-interview:7",
+      "hunt-jd",
+      "hunt-jd:1",
+      "hunt-jd:2",
+      "hunt-jd:3",
+      "hunt-jd:4",
+      "hunt-path",
+      "hunt-path:1",
+      "hunt-path:2",
+      "hunt-path:3",
+      "hunt-path:4",
+      "hunt-path:5",
+      "hunt-path:6",
+      "hunt-tooling",
+      "hunt-tooling:1",
+      "hunt-tooling:2",
+      "hunt-tooling:3",
+      "instruction"
+    ],
+    "findings": [
+      "hunt-compare: research",
+      "hunt-compare:1: T3",
+      "hunt-compare:2: T3",
+      "hunt-compare:3: T3",
+      "hunt-interview: research",
+      "hunt-interview:1: T3",
+      "hunt-interview:2: T4",
+      "hunt-interview:3: T4",
+      "hunt-interview:4: T4",
+      "hunt-interview:5: T4",
+      "hunt-interview:6: T4",
+      "hunt-interview:7: T4",
+      "hunt-jd: research",
+      "hunt-jd:1: T3",
+      "hunt-jd:2: T4",
+      "hunt-jd:3: T4",
+      "hunt-jd:4: T4",
+      "hunt-path: research",
+      "hunt-path:1: T3",
+      "hunt-path:2: T4",
+      "hunt-path:3: T3",
+      "hunt-path:4: T3",
+      "hunt-path:5: T3",
+      "hunt-path:6: T4",
+      "hunt-tooling: research",
+      "hunt-tooling:1: T3",
+      "hunt-tooling:2: T3",
+      "hunt-tooling:3: T3",
+      "instruction: file"
+    ]
+  },
+  "snapshots": [
+    {
+      "ref": "hunt-compare",
+      "source_kind": "research",
+      "backend": "manifest",
+      "degraded": false,
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "body_path": "C:\\Users\\45140\\OneDrive\\Desktop\\项目\\bobanana6\\acceptance\\ab\\agent-jd-research\\_run\\snapshots\\01d7f65c416075eb51441fb56dae0a3c.txt"
+    },
+    {
+      "ref": "hunt-compare:1",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "body_path": "C:\\Users\\45140\\OneDrive\\Desktop\\项目\\bobanana6\\acceptance\\ab\\agent-jd-research\\_run\\snapshots\\d10c95cebb9a9e515bfddd9514286e26.txt"
+    },
+    {
+      "ref": "hunt-compare:2",
+      "source_kind": "T3",
+      "backend": "direct+html2text",
+      "degraded": false,
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "body_path": "C:\\Users\\45140\\OneDrive\\Desktop\\项目\\bobanana6\\acceptance\\ab\\agent-jd-research\\_run\\snapshots\\b6808bbce35e19d5e9e486d9c2ac2b69.txt"
+    },
+    {
+      "ref": "hunt-compare:3",
+      "source_kind": "T3",
+      "backend": "direct+html2text",
+      "degraded": false,
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "body_path": "C:\\Users\\45140\\OneDrive\\Desktop\\项目\\bobanana6\\acceptance\\ab\\agent-jd-research\\_run\\snapshots\\7ec5c9395d9e21a15e41a7df96ca5afd.txt"
+    },
+    {
+      "ref": "hunt-interview",
+      "source_kind": "research",
+      "backend": "manifest",
+      "degraded": false,
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "body_path": "C:\\Users\\45140\\OneDrive\\Desktop\\项目\\bobanana6\\acceptance\\ab\\agent-jd-research\\_run\\snapshots\\3c71c1ae7aa44f34f28439c271a3aeec.txt"
+    },
+    {
+      "ref": "hunt-interview:1",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "body_path": "C:\\Users\\45140\\OneDrive\\Desktop\\项目\\bobanana6\\acceptance\\ab\\agent-jd-research\\_run\\snapshots\\0dbe1e2c88592261afe6b52dadb898a7.txt"
+    },
+    {
+      "ref": "hunt-interview:2",
+      "source_kind": "T4",
+      "backend": "direct+html2text",
+      "degraded": false,
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "body_path": "C:\\Users\\45140\\OneDrive\\Desktop\\项目\\bobanana6\\acceptance\\ab\\agent-jd-research\\_run\\snapshots\\ca102bd918d0f2c7a07616bae2c2c392.txt"
+    },
+    {
+      "ref": "hunt-interview:3",
+      "source_kind": "T4",
+      "backend": "direct+html2text",
+      "degraded": false,
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "body_path": "C:\\Users\\45140\\OneDrive\\Desktop\\项目\\bobanana6\\acceptance\\ab\\agent-jd-research\\_run\\snapshots\\3cb011227a43609693d1263d161cdb41.txt"
+    },
+    {
+      "ref": "hunt-interview:4",
+      "source_kind": "T4",
+      "backend": "direct+html2text",
+      "degraded": false,
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "body_path": "C:\\Users\\45140\\OneDrive\\Desktop\\项目\\bobanana6\\acceptance\\ab\\agent-jd-research\\_run\\snapshots\\844f3cd27fafa068fe0013bab08b3fa5.txt"
+    },
+    {
+      "ref": "hunt-interview:5",
+      "source_kind": "T4",
+      "backend": "direct+html2text",
+      "degraded": false,
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "body_path": "C:\\Users\\45140\\OneDrive\\Desktop\\项目\\bobanana6\\acceptance\\ab\\agent-jd-research\\_run\\snapshots\\8fc283bd5af071f92b09ead7e0e39f90.txt"
+    },
+    {
+      "ref": "hunt-interview:6",
+      "source_kind": "T4",
+      "backend": "direct+html2text",
+      "degraded": false,
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "body_path": "C:\\Users\\45140\\OneDrive\\Desktop\\项目\\bobanana6\\acceptance\\ab\\agent-jd-research\\_run\\snapshots\\da9cd4a6fa0b1f9977b81527d446a01c.txt"
+    },
+    {
+      "ref": "hunt-interview:7",
+      "source_kind": "T4",
+      "backend": "direct+html2text",
+      "degraded": false,
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "body_path": "C:\\Users\\45140\\OneDrive\\Desktop\\项目\\bobanana6\\acceptance\\ab\\agent-jd-research\\_run\\snapshots\\2eb87843b5dd7ed72d430f87910839db.txt"
+    },
+    {
+      "ref": "hunt-jd",
+      "source_kind": "research",
+      "backend": "manifest",
+      "degraded": false,
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "body_path": "C:\\Users\\45140\\OneDrive\\Desktop\\项目\\bobanana6\\acceptance\\ab\\agent-jd-research\\_run\\snapshots\\4ceb1cf66e896bbcd7616a99205d0d49.txt"
+    },
+    {
+      "ref": "hunt-jd:1",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "body_path": "C:\\Users\\45140\\OneDrive\\Desktop\\项目\\bobanana6\\acceptance\\ab\\agent-jd-research\\_run\\snapshots\\69e7a72f23206dc91ec3570b77f76beb.txt"
+    },
+    {
+      "ref": "hunt-jd:2",
+      "source_kind": "T4",
+      "backend": "direct+html2text",
+      "degraded": false,
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "body_path": "C:\\Users\\45140\\OneDrive\\Desktop\\项目\\bobanana6\\acceptance\\ab\\agent-jd-research\\_run\\snapshots\\311702c4ab5d3a3a503bee724ed22b7a.txt"
+    },
+    {
+      "ref": "hunt-jd:3",
+      "source_kind": "T4",
+      "backend": "direct+html2text",
+      "degraded": false,
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "body_path": "C:\\Users\\45140\\OneDrive\\Desktop\\项目\\bobanana6\\acceptance\\ab\\agent-jd-research\\_run\\snapshots\\2e87c061dfacf0af3f2073f3dfc10148.txt"
+    },
+    {
+      "ref": "hunt-jd:4",
+      "source_kind": "T4",
+      "backend": "direct+html2text",
+      "degraded": false,
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "body_path": "C:\\Users\\45140\\OneDrive\\Desktop\\项目\\bobanana6\\acceptance\\ab\\agent-jd-research\\_run\\snapshots\\e60a10bdfea7fc08392270554b9f5b6d.txt"
+    },
+    {
+      "ref": "hunt-path",
+      "source_kind": "research",
+      "backend": "manifest",
+      "degraded": false,
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "body_path": "C:\\Users\\45140\\OneDrive\\Desktop\\项目\\bobanana6\\acceptance\\ab\\agent-jd-research\\_run\\snapshots\\f6eecc5e6c637c3f59e6d70022f75568.txt"
+    },
+    {
+      "ref": "hunt-path:1",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "body_path": "C:\\Users\\45140\\OneDrive\\Desktop\\项目\\bobanana6\\acceptance\\ab\\agent-jd-research\\_run\\snapshots\\e756ac1d69817dbcadf1221664eba284.txt"
+    },
+    {
+      "ref": "hunt-path:2",
+      "source_kind": "T4",
+      "backend": "direct+html2text",
+      "degraded": false,
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "body_path": "C:\\Users\\45140\\OneDrive\\Desktop\\项目\\bobanana6\\acceptance\\ab\\agent-jd-research\\_run\\snapshots\\4101719127a4dd412c670c077765dd36.txt"
+    },
+    {
+      "ref": "hunt-path:3",
+      "source_kind": "T3",
+      "backend": "direct+html2text",
+      "degraded": false,
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "body_path": "C:\\Users\\45140\\OneDrive\\Desktop\\项目\\bobanana6\\acceptance\\ab\\agent-jd-research\\_run\\snapshots\\f0beb3ace56e7845f14d76aa9bd9f9ba.txt"
+    },
+    {
+      "ref": "hunt-path:4",
+      "source_kind": "T3",
+      "backend": "direct+html2text",
+      "degraded": false,
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "body_path": "C:\\Users\\45140\\OneDrive\\Desktop\\项目\\bobanana6\\acceptance\\ab\\agent-jd-research\\_run\\snapshots\\667f2fdd0488664d9287054ef2c5eef5.txt"
+    },
+    {
+      "ref": "hunt-path:5",
+      "source_kind": "T3",
+      "backend": "direct+html2text",
+      "degraded": false,
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "body_path": "C:\\Users\\45140\\OneDrive\\Desktop\\项目\\bobanana6\\acceptance\\ab\\agent-jd-research\\_run\\snapshots\\221542288ad95c231e667fba7d317a08.txt"
+    },
+    {
+      "ref": "hunt-path:6",
+      "source_kind": "T4",
+      "backend": "direct+html2text",
+      "degraded": false,
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "body_path": "C:\\Users\\45140\\OneDrive\\Desktop\\项目\\bobanana6\\acceptance\\ab\\agent-jd-research\\_run\\snapshots\\683dcb313ab918f6d75a61aa8b5906e1.txt"
+    },
+    {
+      "ref": "hunt-tooling",
+      "source_kind": "research",
+      "backend": "manifest",
+      "degraded": false,
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "body_path": "C:\\Users\\45140\\OneDrive\\Desktop\\项目\\bobanana6\\acceptance\\ab\\agent-jd-research\\_run\\snapshots\\5ee75c7150cdab74b213ea226589a76d.txt"
+    },
+    {
+      "ref": "hunt-tooling:1",
+      "source_kind": "T3",
+      "backend": "direct",
+      "degraded": false,
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "body_path": "C:\\Users\\45140\\OneDrive\\Desktop\\项目\\bobanana6\\acceptance\\ab\\agent-jd-research\\_run\\snapshots\\d10c95cebb9a9e515bfddd9514286e26.txt"
+    },
+    {
+      "ref": "hunt-tooling:2",
+      "source_kind": "T3",
+      "backend": "direct+html2text",
+      "degraded": false,
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "body_path": "C:\\Users\\45140\\OneDrive\\Desktop\\项目\\bobanana6\\acceptance\\ab\\agent-jd-research\\_run\\snapshots\\b6808bbce35e19d5e9e486d9c2ac2b69.txt"
+    },
+    {
+      "ref": "hunt-tooling:3",
+      "source_kind": "T3",
+      "backend": "direct+html2text",
+      "degraded": false,
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "body_path": "C:\\Users\\45140\\OneDrive\\Desktop\\项目\\bobanana6\\acceptance\\ab\\agent-jd-research\\_run\\snapshots\\bd8cf7d6c4960012689c3ca7332f9668.txt"
+    },
+    {
+      "ref": "instruction",
+      "source_kind": "file",
+      "backend": "",
+      "degraded": false,
+      "captured_at": "2026-10-20T21:17:58.319606+08:00",
+      "body_path": "C:\\Users\\45140\\OneDrive\\Desktop\\项目\\bobanana6\\acceptance\\ab\\agent-jd-research\\_run\\snapshots\\685b57fcedea6bb36bac80c7bc0fcc4c.md"
+    }
+  ],
+  "blocks_report": [
+    {
+      "subtask": "T-01",
+      "ok": false,
+      "failed": [
+        "runtime"
+      ],
+      "evidence": {
+        "exit": "fix_constraint",
+        "errors": "produce: CandidateFormatError: 'ref' names 'assistant-generated', which neither the block read nor received from upstream; available: ['hunt-compare', 'hunt-compare:1', 'hunt-compare:2', 'hunt-compare:3', 'hunt-interview', 'hunt-interview:1', 'hunt-interview:2', 'hunt-interview:3', 'hunt-interview:4', 'hunt-interview:5', 'hunt-interview:6', 'hunt-interview:7', 'hunt-jd', 'hunt-jd:1', 'hunt-jd:2', 'hunt-jd:3', 'hunt-jd:4', 'hunt-path', 'hunt-path:1', 'hunt-path:2', 'hunt-path:3', 'hunt-path:4', 'hunt-path:5', 'hunt-path:6', 'hunt-tooling', 'hunt-tooling:1', 'hunt-tooling:2', 'hunt-tooling:3', 'instruction']; produce: CandidateFormatError: block 'T-01' may not write 'output/jd-matrix.md': its write region is []"
+      },
+      "soft_scores": {},
+      "artifacts": [],
+      "source_id": ""
+    },
+    {
+      "subtask": "T-02",
+      "ok": false,
+      "failed": [
+        "runtime"
+      ],
+      "evidence": {
+        "exit": "fix_constraint",
+        "errors": "produce: CandidateFormatError: the answer does not say which snapshot it came from: 'ref' is missing (top-level keys it did send: ['columns', 'files', 'ref', 'rows']); produce: CandidateFormatError: block 'T-02' may not write 'output/summary.json': its write region is []"
+      },
+      "soft_scores": {},
+      "artifacts": [],
+      "source_id": ""
+    },
+    {
+      "subtask": "T-03",
+      "ok": false,
+      "failed": [
+        "runtime"
+      ],
+      "evidence": {
+        "exit": "reshard",
+        "errors": "produce: CandidateFormatError: the answer was cut off before the JSON object closed (it starts with '{' but does not end with '}'); the output allowance is 8192 tokens (JSON parse failed: Expecting ':' delimiter: line 31168 column 212609 (char 941991))"
+      },
+      "soft_scores": {},
+      "artifacts": [],
+      "source_id": ""
+    },
+    {
+      "subtask": "T-04",
+      "ok": true,
+      "failed": [],
+      "evidence": {
+        "AUTO-T-04": "'part-04.csv' present with 15 rows"
+      },
+      "soft_scores": {},
+      "artifacts": [
+        "part-04.csv"
+      ],
+      "source_id": "hunt-interview:6"
+    },
+    {
+      "subtask": "T-05",
+      "ok": false,
+      "failed": [
+        "runtime"
+      ],
+      "evidence": {
+        "exit": "fix_constraint",
+        "errors": "produce: CandidateFormatError: 'ref' names 'part-05', which neither the block read nor received from upstream; available: ['hunt-compare', 'hunt-compare:1', 'hunt-compare:2', 'hunt-compare:3', 'hunt-interview', 'hunt-interview:1', 'hunt-interview:2', 'hunt-interview:3', 'hunt-interview:4', 'hunt-interview:5', 'hunt-interview:6', 'hunt-interview:7', 'hunt-jd', 'hunt-jd:1', 'hunt-jd:2', 'hunt-jd:3', 'hunt-jd:4', 'hunt-path', 'hunt-path:1', 'hunt-path:2', 'hunt-path:3', 'hunt-path:4', 'hunt-path:5', 'hunt-path:6', 'hunt-tooling', 'hunt-tooling:1', 'hunt-tooling:2', 'hunt-tooling:3', 'instruction']; produce: CandidateFormatError: block 'T-05' may not write 'output/jd-matrix.md': its write region is []"
+      },
+      "soft_scores": {},
+      "artifacts": [],
+      "source_id": ""
+    },
+    {
+      "subtask": "T-06",
+      "ok": false,
+      "failed": [
+        "runtime"
+      ],
+      "evidence": {
+        "exit": "fix_constraint",
+        "errors": "produce: LLMError: model call failed with HTTP 503: {\"code\":50508,\"message\":\"System is too busy now. Please try again later.\",\"data\":null}; produce: CandidateFormatError: 'ref' names 'ref', which neither the block read nor received from upstream; available: ['hunt-compare', 'hunt-compare:1', 'hunt-compare:2', 'hunt-compare:3', 'hunt-interview', 'hunt-interview:1', 'hunt-interview:2', 'hunt-interview:3', 'hunt-interview:4', 'hunt-interview:5', 'hunt-interview:6', 'hunt-interview:7', 'hunt-jd', 'hunt-jd:1', 'hunt-jd:2', 'hunt-jd:3', 'hunt-jd:4', 'hunt-path', 'hunt-path:1', 'hunt-path:2', 'hunt-path:3', 'hunt-path:4', 'hunt-path:5', 'hunt-path:6', 'hunt-tooling', 'hunt-tooling:1', 'hunt-tooling:2', 'hunt-tooling:3', 'instruction']"
+      },
+      "soft_scores": {},
+      "artifacts": [],
+      "source_id": ""
+    },
+    {
+      "subtask": "T-07",
+      "ok": false,
+      "failed": [
+        "runtime"
+      ],
+      "evidence": {
+        "exit": "fix_constraint",
+        "errors": "produce: LLMConnectionError: model call did not reach the server: The read operation timed out; produce: CandidateFormatError: 'ref' names 'summary', which neither the block read nor received from upstream; available: ['hunt-compare', 'hunt-compare:1', 'hunt-compare:2', 'hunt-compare:3', 'hunt-interview', 'hunt-interview:1', 'hunt-interview:2', 'hunt-interview:3', 'hunt-interview:4', 'hunt-interview:5', 'hunt-interview:6', 'hunt-interview:7', 'hunt-jd', 'hunt-jd:1', 'hunt-jd:2', 'hunt-jd:3', 'hunt-jd:4', 'hunt-path', 'hunt-path:1', 'hunt-path:2', 'hunt-path:3', 'hunt-path:4', 'hunt-path:5', 'hunt-path:6', 'hunt-tooling', 'hunt-tooling:1', 'hunt-tooling:2', 'hunt-tooling:3', 'instruction']"
+      },
+      "soft_scores": {},
+      "artifacts": [],
+      "source_id": ""
+    },
+    {
+      "subtask": "T-08",
+      "ok": true,
+      "failed": [],
+      "evidence": {
+        "AUTO-T-08": "'part-08.csv' present with 1 rows"
+      },
+      "soft_scores": {},
+      "artifacts": [
+        "part-08.csv"
+      ],
+      "source_id": "hunt-jd:1"
+    },
+    {
+      "subtask": "T-09",
+      "ok": false,
+      "failed": [
+        "runtime"
+      ],
+      "evidence": {
+        "exit": "fix_constraint",
+        "errors": "produce: TypeError: parse_candidate.<locals>.reject() got an unexpected keyword argument 'got'; produce: CandidateFormatError: 'ref' names 'workplace', which neither the block read nor received from upstream; available: ['hunt-compare', 'hunt-compare:1', 'hunt-compare:2', 'hunt-compare:3', 'hunt-interview', 'hunt-interview:1', 'hunt-interview:2', 'hunt-interview:3', 'hunt-interview:4', 'hunt-interview:5', 'hunt-interview:6', 'hunt-interview:7', 'hunt-jd', 'hunt-jd:1', 'hunt-jd:2', 'hunt-jd:3', 'hunt-jd:4', 'hunt-path', 'hunt-path:1', 'hunt-path:2', 'hunt-path:3', 'hunt-path:4', 'hunt-path:5', 'hunt-path:6', 'hunt-tooling', 'hunt-tooling:1', 'hunt-tooling:2', 'hunt-tooling:3', 'instruction']"
+      },
+      "soft_scores": {},
+      "artifacts": [],
+      "source_id": ""
+    },
+    {
+      "subtask": "T-10",
+      "ok": false,
+      "failed": [
+        "runtime"
+      ],
+      "evidence": {
+        "exit": "fix_constraint",
+        "errors": "produce: CandidateFormatError: 'ref' names 'sources_snapshot', which neither the block read nor received from upstream; available: ['hunt-compare', 'hunt-compare:1', 'hunt-compare:2', 'hunt-compare:3', 'hunt-interview', 'hunt-interview:1', 'hunt-interview:2', 'hunt-interview:3', 'hunt-interview:4', 'hunt-interview:5', 'hunt-interview:6', 'hunt-interview:7', 'hunt-jd', 'hunt-jd:1', 'hunt-jd:2', 'hunt-jd:3', 'hunt-jd:4', 'hunt-path', 'hunt-path:1', 'hunt-path:2', 'hunt-path:3', 'hunt-path:4', 'hunt-path:5', 'hunt-path:6', 'hunt-tooling', 'hunt-tooling:1', 'hunt-tooling:2', 'hunt-tooling:3', 'instruction']; produce: CandidateFormatError: block 'T-10' changed ['output/jd-matrix.md'], which is outside its write region []"
+      },
+      "soft_scores": {},
+      "artifacts": [],
+      "source_id": ""
+    },
+    {
+      "subtask": "T-11",
+      "ok": false,
+      "failed": [
+        "runtime"
+      ],
+      "evidence": {
+        "exit": "fix_constraint",
+        "errors": "produce: CandidateFormatError: block 'T-11' may not write 'output/jd-matrix.md': its write region is []; produce: CandidateFormatError: \"files\" must be a map of workspace-relative path -> the file's text; ★ a file you have already written into the workspace yourself (`files.write` / `shell.run`) takes an **empty string** — the shell reads it from disk: one path per file; the value is the whole file in one string, **or \"\" when you already wrote that file into the workspace yourself** (never re-paste a large file: it will not fit, and it is already on disk)"
+      },
+      "soft_scores": {},
+      "artifacts": [],
+      "source_id": ""
+    },
+    {
+      "subtask": "T-12",
+      "ok": false,
+      "failed": [
+        "runtime"
+      ],
+      "evidence": {
+        "exit": "fix_constraint",
+        "errors": "produce: CandidateFormatError: file path '' must be relative to the workspace; produce: CandidateFormatError: file path '' must be relative to the workspace"
+      },
+      "soft_scores": {},
+      "artifacts": [],
+      "source_id": ""
+    },
+    {
+      "subtask": "T-13",
+      "ok": false,
+      "failed": [
+        "runtime"
+      ],
+      "evidence": {
+        "exit": "fix_constraint",
+        "errors": "produce: LLMError: model call failed with HTTP 500: {\"code\":50507,\"message\":\"Request failed: Unknown error.\",\"data\":null}; produce: LLMConnectionError: model call did not reach the server: <urlopen error [WinError 10061] 由于目标计算机积极拒绝，无法连接。>; produce: CandidateFormatError: 'ref' names 'summary.json', which neither the block read nor received from upstream; available: ['hunt-compare', 'hunt-compare:1', 'hunt-compare:2', 'hunt-compare:3', 'hunt-interview', 'hunt-interview:1', 'hunt-interview:2', 'hunt-interview:3', 'hunt-interview:4', 'hunt-interview:5', 'hunt-interview:6', 'hunt-interview:7', 'hunt-jd', 'hunt-jd:1', 'hunt-jd:2', 'hunt-jd:3', 'hunt-jd:4', 'hunt-path', 'hunt-path:1', 'hunt-path:2', 'hunt-path:3', 'hunt-path:4', 'hunt-path:5', 'hunt-path:6', 'hunt-tooling', 'hunt-tooling:1', 'hunt-tooling:2', 'hunt-tooling:3', 'instruction']"
+      },
+      "soft_scores": {},
+      "artifacts": [],
+      "source_id": ""
+    },
+    {
+      "subtask": "T-14",
+      "ok": false,
+      "failed": [
+        "runtime"
+      ],
+      "evidence": {
+        "exit": "fix_constraint",
+        "errors": "produce: LLMError: model call failed with HTTP 500: {\"code\":50507,\"message\":\"Request failed: Unknown error.\",\"data\":null}; produce: LLMConnectionError: model call did not reach the server: The read operation timed out; produce: CandidateFormatError: \"files\" must be a map of workspace-relative path -> the file's text; ★ a file you have already written into the workspace yourself (`files.write` / `shell.run`) takes an **empty string** — the shell reads it from disk: one path per file; the value is the whole file in one string, **or \"\" when you already wrote that file into the workspace yourself** (never re-paste a large file: it will not fit, and it is already on disk)"
+      },
+      "soft_scores": {},
+      "artifacts": [],
+      "source_id": ""
+    },
+    {
+      "subtask": "T-15",
+      "ok": false,
+      "failed": [
+        "runtime"
+      ],
+      "evidence": {
+        "exit": "fix_constraint",
+        "errors": "produce: CandidateFormatError: 'ref' names 'summary', which neither the block read nor received from upstream; available: ['hunt-compare', 'hunt-compare:1', 'hunt-compare:2', 'hunt-compare:3', 'hunt-interview', 'hunt-interview:1', 'hunt-interview:2', 'hunt-interview:3', 'hunt-interview:4', 'hunt-interview:5', 'hunt-interview:6', 'hunt-interview:7', 'hunt-jd', 'hunt-jd:1', 'hunt-jd:2', 'hunt-jd:3', 'hunt-jd:4', 'hunt-path', 'hunt-path:1', 'hunt-path:2', 'hunt-path:3', 'hunt-path:4', 'hunt-path:5', 'hunt-path:6', 'hunt-tooling', 'hunt-tooling:1', 'hunt-tooling:2', 'hunt-tooling:3', 'instruction']; produce: CandidateFormatError: 'ref' names 'summary', which neither the block read nor received from upstream; available: ['hunt-compare', 'hunt-compare:1', 'hunt-compare:2', 'hunt-compare:3', 'hunt-interview', 'hunt-interview:1', 'hunt-interview:2', 'hunt-interview:3', 'hunt-interview:4', 'hunt-interview:5', 'hunt-interview:6', 'hunt-interview:7', 'hunt-jd', 'hunt-jd:1', 'hunt-jd:2', 'hunt-jd:3', 'hunt-jd:4', 'hunt-path', 'hunt-path:1', 'hunt-path:2', 'hunt-path:3', 'hunt-path:4', 'hunt-path:5', 'hunt-path:6', 'hunt-tooling', 'hunt-tooling:1', 'hunt-tooling:2', 'hunt-tooling:3', 'instruction']"
+      },
+      "soft_scores": {},
+      "artifacts": [],
+      "source_id": ""
+    },
+    {
+      "subtask": "T-16",
+      "ok": true,
+      "failed": [],
+      "evidence": {
+        "AUTO-T-16": "'part-16.csv' present with 1 rows"
+      },
+      "soft_scores": {},
+      "artifacts": [
+        "part-16.csv"
+      ],
+      "source_id": "instruction"
+    },
+    {
+      "subtask": "T-17",
+      "ok": false,
+      "failed": [
+        "runtime"
+      ],
+      "evidence": {
+        "exit": "reshard",
+        "errors": "produce: CandidateFormatError: the answer was cut off before the JSON object closed (it starts with '{' but does not end with '}'); the output allowance is 8192 tokens (JSON parse failed: Expecting ':' delimiter: line 39314 column 1 (char 50229))",
+        "input_gaps": "part-01.csv (produced by T-01); part-02.csv (produced by T-02); part-03.csv (produced by T-03); part-05.csv (produced by T-05); part-06.csv (produced by T-06); part-07.csv (produced by T-07); part-09.csv (produced by T-09); part-10.csv (produced by T-10); part-11.csv (produced by T-11); part-12.csv (produced by T-12); part-13.csv (produced by T-13); part-14.csv (produced by T-14); part-15.csv (produced by T-15)",
+        "artifact_on_disk": "output/jd-matrix.md"
+      },
+      "soft_scores": {},
+      "artifacts": [],
+      "source_id": ""
+    },
+    {
+      "subtask": "T-18",
+      "ok": true,
+      "failed": [],
+      "evidence": {
+        "C-interview-bank-has-questions": "'python3 -c \"import pathlib,re; t=pathlib.Path(\\'_run/workspace/output/interview-bank.md\\').read_text(encoding=\\'utf-8\\'); q=re.findall(r\\'^\\\\s*(?:\\\\d+[.、)]|[-*])\\\\s+.{6,}\\', t, re.M); assert len(q)>=25, f\\'题目条数不足({len(q)})，要求至少 25 道\\'; print(\\'ok\\', len(q))\"' exited 0",
+        "input_gaps": "part-01.csv (produced by T-01); part-02.csv (produced by T-02); part-03.csv (produced by T-03); part-05.csv (produced by T-05); part-06.csv (produced by T-06); part-07.csv (produced by T-07); part-09.csv (produced by T-09); part-10.csv (produced by T-10); part-11.csv (produced by T-11); part-12.csv (produced by T-12); part-13.csv (produced by T-13); part-14.csv (produced by T-14); part-15.csv (produced by T-15)",
+        "content_notices": [
+          {
+            "judgement": "input_from_failed_block",
+            "who": "T-17",
+            "expected": "the producer of this input passed; it did not",
+            "got": "output/jd-matrix.md (producer_verdict=failed)",
+            "violated": "output/jd-matrix.md comes from T-17 which was judged failed -- it is NOT charged to this block"
+          }
+        ]
+      },
+      "soft_scores": {},
+      "artifacts": [
+        "output/interview-bank.md"
+      ],
+      "source_id": "part-04.csv"
+    },
+    {
+      "subtask": "T-19",
+      "ok": true,
+      "failed": [],
+      "evidence": {
+        "C-roadmap-is-staged": "'python3 -c \"import pathlib,re; t=pathlib.Path(\\'_run/workspace/output/roadmap.md\\').read_text(encoding=\\'utf-8\\'); h=re.findall(r\\'^#{2,3}\\\\s+\\\\S\\', t, re.M); assert len(h)>=5, f\\'阶段标题不足({len(h)})，要求至少 5 段\\'; assert len(t)>=2000, f\\'攻略太短({len(t)}字)\\'; print(\\'ok\\', len(h), len(t))\"' exited 0",
+        "input_gaps": "part-01.csv (produced by T-01); part-02.csv (produced by T-02); part-03.csv (produced by T-03); part-05.csv (produced by T-05); part-06.csv (produced by T-06); part-07.csv (produced by T-07); part-09.csv (produced by T-09); part-10.csv (produced by T-10); part-11.csv (produced by T-11); part-12.csv (produced by T-12); part-13.csv (produced by T-13); part-14.csv (produced by T-14); part-15.csv (produced by T-15)",
+        "content_notices": [
+          {
+            "judgement": "input_from_failed_block",
+            "who": "T-17",
+            "expected": "the producer of this input passed; it did not",
+            "got": "output/jd-matrix.md (producer_verdict=failed)",
+            "violated": "output/jd-matrix.md comes from T-17 which was judged failed -- it is NOT charged to this block"
+          }
+        ]
+      },
+      "soft_scores": {},
+      "artifacts": [
+        "output/roadmap.md"
+      ],
+      "source_id": "instruction"
+    },
+    {
+      "subtask": "T-20",
+      "ok": true,
+      "failed": [],
+      "evidence": {
+        "AUTO-T-20": "'output/summary.json' present with 1 rows",
+        "input_gaps": "part-01.csv (produced by T-01); part-02.csv (produced by T-02); part-03.csv (produced by T-03); part-05.csv (produced by T-05); part-06.csv (produced by T-06); part-07.csv (produced by T-07); part-09.csv (produced by T-09); part-10.csv (produced by T-10); part-11.csv (produced by T-11); part-12.csv (produced by T-12); part-13.csv (produced by T-13); part-14.csv (produced by T-14); part-15.csv (produced by T-15)",
+        "content_notices": [
+          {
+            "judgement": "input_from_failed_block",
+            "who": "T-17",
+            "expected": "the producer of this input passed; it did not",
+            "got": "output/jd-matrix.md (producer_verdict=failed)",
+            "violated": "output/jd-matrix.md comes from T-17 which was judged failed -- it is NOT charged to this block"
+          }
+        ]
+      },
+      "soft_scores": {},
+      "artifacts": [
+        "output/summary.json"
+      ],
+      "source_id": "instruction"
+    }
+  ],
+  "assembly": {
+    "passed": false,
+    "failed_blocks": [
+      "T-01",
+      "T-02",
+      "T-03",
+      "T-05",
+      "T-06",
+      "T-07",
+      "T-09",
+      "T-10",
+      "T-11",
+      "T-12",
+      "T-13",
+      "T-14",
+      "T-15",
+      "T-17"
+    ],
+    "coverage": {
+      "blocks": "6/20",
+      "pieces": "7"
+    }
+  },
+  "convergence": {
+    "decision": "deliver",
+    "note": "exactly one admissible candidate"
+  },
+  "capability_blocks": [
+    {
+      "block": "T-01",
+      "dimension": "window",
+      "needs": [
+        "compute",
+        "read"
+      ],
+      "partition": null
+    },
+    {
+      "block": "T-02",
+      "dimension": "window",
+      "needs": [
+        "compute",
+        "read"
+      ],
+      "partition": null
+    },
+    {
+      "block": "T-03",
+      "dimension": "window",
+      "needs": [
+        "compute",
+        "read"
+      ],
+      "partition": null
+    },
+    {
+      "block": "T-04",
+      "dimension": "window",
+      "needs": [
+        "compute",
+        "read"
+      ],
+      "partition": null
+    },
+    {
+      "block": "T-05",
+      "dimension": "window",
+      "needs": [
+        "compute",
+        "read"
+      ],
+      "partition": null
+    },
+    {
+      "block": "T-06",
+      "dimension": "window",
+      "needs": [
+        "compute",
+        "read"
+      ],
+      "partition": null
+    },
+    {
+      "block": "T-07",
+      "dimension": "window",
+      "needs": [
+        "compute",
+        "read"
+      ],
+      "partition": null
+    },
+    {
+      "block": "T-08",
+      "dimension": "window",
+      "needs": [
+        "compute",
+        "read"
+      ],
+      "partition": null
+    },
+    {
+      "block": "T-09",
+      "dimension": "window",
+      "needs": [
+        "compute",
+        "read"
+      ],
+      "partition": null
+    },
+    {
+      "block": "T-10",
+      "dimension": "window",
+      "needs": [
+        "compute",
+        "read"
+      ],
+      "partition": null
+    },
+    {
+      "block": "T-11",
+      "dimension": "window",
+      "needs": [
+        "compute",
+        "read"
+      ],
+      "partition": null
+    },
+    {
+      "block": "T-12",
+      "dimension": "window",
+      "needs": [
+        "compute",
+        "read"
+      ],
+      "partition": null
+    },
+    {
+      "block": "T-13",
+      "dimension": "window",
+      "needs": [
+        "compute",
+        "read"
+      ],
+      "partition": null
+    },
+    {
+      "block": "T-14",
+      "dimension": "window",
+      "needs": [
+        "compute",
+        "read"
+      ],
+      "partition": null
+    },
+    {
+      "block": "T-15",
+      "dimension": "window",
+      "needs": [
+        "compute",
+        "read"
+      ],
+      "partition": null
+    },
+    {
+      "block": "T-16",
+      "dimension": "window",
+      "needs": [
+        "compute",
+        "read"
+      ],
+      "partition": null
+    },
+    {
+      "block": "T-17",
+      "dimension": "product",
+      "needs": [
+        "compute",
+        "write_deliverable"
+      ],
+      "partition": "deliverable:output/jd-matrix.md"
+    },
+    {
+      "block": "T-18",
+      "dimension": "product",
+      "needs": [
+        "compute",
+        "write_deliverable"
+      ],
+      "partition": "deliverable:output/interview-bank.md"
+    },
+    {
+      "block": "T-19",
+      "dimension": "product",
+      "needs": [
+        "compute",
+        "write_deliverable"
+      ],
+      "partition": "deliverable:output/roadmap.md"
+    },
+    {
+      "block": "T-20",
+      "dimension": "product",
+      "needs": [
+        "compute",
+        "write_deliverable"
+      ],
+      "partition": "deliverable:output/summary.json"
+    }
+  ],
+  "capability_matching": {
+    "evaluated": true,
+    "assignments": [
+      {
+        "block": "T-01",
+        "worker": "worker:reader",
+        "surplus": []
+      },
+      {
+        "block": "T-02",
+        "worker": "worker:reader",
+        "surplus": []
+      },
+      {
+        "block": "T-03",
+        "worker": "worker:reader",
+        "surplus": []
+      },
+      {
+        "block": "T-04",
+        "worker": "worker:reader",
+        "surplus": []
+      },
+      {
+        "block": "T-05",
+        "worker": "worker:reader",
+        "surplus": []
+      },
+      {
+        "block": "T-06",
+        "worker": "worker:reader",
+        "surplus": []
+      },
+      {
+        "block": "T-07",
+        "worker": "worker:reader",
+        "surplus": []
+      },
+      {
+        "block": "T-08",
+        "worker": "worker:reader",
+        "surplus": []
+      },
+      {
+        "block": "T-09",
+        "worker": "worker:reader",
+        "surplus": []
+      },
+      {
+        "block": "T-10",
+        "worker": "worker:reader",
+        "surplus": []
+      },
+      {
+        "block": "T-11",
+        "worker": "worker:reader",
+        "surplus": []
+      },
+      {
+        "block": "T-12",
+        "worker": "worker:reader",
+        "surplus": []
+      },
+      {
+        "block": "T-13",
+        "worker": "worker:reader",
+        "surplus": []
+      },
+      {
+        "block": "T-14",
+        "worker": "worker:reader",
+        "surplus": []
+      },
+      {
+        "block": "T-15",
+        "worker": "worker:reader",
+        "surplus": []
+      },
+      {
+        "block": "T-16",
+        "worker": "worker:reader",
+        "surplus": []
+      },
+      {
+        "block": "T-17",
+        "worker": "worker:writer",
+        "surplus": []
+      },
+      {
+        "block": "T-18",
+        "worker": "worker:writer",
+        "surplus": []
+      },
+      {
+        "block": "T-19",
+        "worker": "worker:writer",
+        "surplus": []
+      },
+      {
+        "block": "T-20",
+        "worker": "worker:writer",
+        "surplus": []
+      }
+    ],
+    "issues": [
+      {
+        "issue": "short",
+        "block": "*",
+        "detail": "compute: demand 20 > capacity 16"
+      },
+      {
+        "issue": "short",
+        "block": "*",
+        "detail": "read: demand 16 > capacity 8"
+      }
+    ]
+  },
+  "metrics": {
+    "tool.calls": 785,
+    "tool.call_accuracy": 0.867515923566879,
+    "tool.argument_correctness": 1.0,
+    "tool.task_success_rate": 1.0,
+    "tool.failure_recovery_rate": 2.076923076923077,
+    "text.tool_calls": 3,
+    "text.tool_call_chars": 593,
+    "delivery": "not evaluated (no labelled outcomes were supplied)",
+    "blame_actions": {
+      "model": [
+        "switch_worker",
+        "replenish_semantics",
+        "rearrange_context"
+      ],
+      "tool": [
+        "switch_source",
+        "repair_tool",
+        "taint"
+      ],
+      "context": [
+        "fix_constraint"
+      ],
+      "constraint": [
+        "relax_constraint"
+      ]
+    }
+  },
+  "exit_reason": "failed",
+  "attribution": {
+    "failure": "assembly failed on 14 block(s)",
+    "blame": "model",
+    "confidence": "likely",
+    "experiment": "trace",
+    "actions": [
+      "switch_worker",
+      "replenish_semantics",
+      "rearrange_context"
+    ],
+    "evidence": [
+      "tool_result(T-01)",
+      "tool_result(T-01)",
+      "tool_result(T-01)",
+      "tool_result(T-01)",
+      "produce_failure(T-01)",
+      "tool_result(T-02)",
+      "tool_result(T-02)",
+      "tool_result(T-02)",
+      "tool_result(T-02)",
+      "produce_failure(T-02)",
+      "tool_result(T-03)",
+      "tool_result(T-03)",
+      "produce_failure(T-03)",
+      "tool_result(T-04)",
+      "tool_result(T-05)",
+      "tool_result(T-05)",
+      "tool_result(T-05)",
+      "tool_result(T-05)",
+      "tool_result(T-05)",
+      "tool_result(T-05)",
+      "tool_result(T-05)",
+      "tool_result(T-05)",
+      "tool_result(T-05)",
+      "produce_failure(T-05)",
+      "tool_result(T-06)",
+      "tool_result(T-06)",
+      "tool_result(T-06)",
+      "tool_result(T-06)",
+      "tool_result(T-06)",
+      "tool_result(T-06)",
+      "tool_result(T-06)",
+      "tool_result(T-06)",
+      "tool_result(T-06)",
+      "tool_result(T-06)",
+      "tool_result(T-06)",
+      "tool_result(T-06)",
+      "tool_result(T-06)",
+      "tool_result(T-06)",
+      "produce_failure(T-06)",
+      "tool_result(T-07)",
+      "tool_result(T-07)",
+      "produce_failure(T-07)",
+      "tool_result(T-08)",
+      "tool_result(T-08)",
+      "tool_result(T-08)",
+      "produce_failure(T-08)",
+      "produce_failure(T-09)",
+      "tool_result(T-10)",
+      "tool_result(T-10)",
+      "tool_result(T-10)",
+      "tool_result(T-10)",
+      "tool_result(T-10)",
+      "tool_result(T-10)",
+      "produce_failure(T-10)",
+      "produce_failure(T-11)",
+      "produce_failure(T-12)",
+      "produce_failure(T-12)",
+      "tool_result(T-13)",
+      "tool_result(T-13)",
+      "tool_result(T-13)",
+      "tool_result(T-13)",
+      "tool_result(T-13)",
+      "tool_result(T-13)",
+      "tool_result(T-13)",
+      "tool_result(T-13)",
+      "tool_result(T-13)",
+      "tool_result(T-13)",
+      "produce_failure(T-13)",
+      "tool_result(T-14)",
+      "tool_result(T-14)",
+      "tool_result(T-14)",
+      "tool_result(T-14)",
+      "tool_result(T-14)",
+      "tool_result(T-14)",
+      "produce_failure(T-14)",
+      "tool_result(T-15)",
+      "tool_result(T-15)",
+      "tool_result(T-15)",
+      "tool_result(T-15)",
+      "tool_result(T-15)",
+      "tool_result(T-15)",
+      "tool_result(T-15)",
+      "tool_result(T-15)",
+      "tool_result(T-15)",
+      "tool_result(T-15)",
+      "produce_failure(T-15)",
+      "produce_failure(T-15)",
+      "tool_result(T-16)",
+      "tool_result(T-16)",
+      "tool_result(T-16)",
+      "tool_result(T-16)",
+      "tool_result(T-16)",
+      "tool_result(T-16)",
+      "tool_result(T-16)",
+      "produce_failure(T-16)",
+      "tool_result(T-17)",
+      "produce_failure(T-17)",
+      "tool_result(T-18)",
+      "tool_result(T-18)",
+      "tool_result(T-18)",
+      "tool_result(T-18)",
+      "tool_result(T-18)",
+      "produce_failure(T-19)",
+      "tool_result(T-20)",
+      "tool_result(T-20)",
+      "tool_result(T-20)",
+      "tool_result(T-20)",
+      "produce_failure(T-20)"
+    ]
+  }
+}

@@ -14,6 +14,8 @@ it, so a bad ontology is repairable without guessing (AGENTS.md §5.2).
 from __future__ import annotations
 
 import json
+import os
+import warnings
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -30,6 +32,28 @@ SCHEMA_PATH = Path(__file__).resolve().parent / "schemas" / "ontology.schema.jso
 
 class OntologyLoadError(ValueError):
     """A load failure that says *where* the file went wrong and *which rule* caught it."""
+
+
+#: 契约目录里没写 ontology.yaml 时用的兜底本体。
+#:
+#: 为什么要兜底：本体是**可选的额外语义**，不是跑题的前提。缺了它就直接报
+#: `OntologyLoadError` 会让一整道题零点几秒内中止，而调用方看到的是「跑完了、没产物」——
+#: 归因成本极高（实测：一次任务白跑，事后才从 artifacts 的 stdout 里挖出根因）。
+#: 兜底本体只声明一个占位概念，判定照常走；`domain: unspecified` 会跟着报告一起出现，
+#: 所以「这题没写本体」是可追溯的，不是静默降级。
+DEFAULT_ONTOLOGY_TEXT = """\
+domain: unspecified
+version: "0"
+concepts:
+  record: {label: 未声明本体的记录, kind: entity}
+"""
+
+#: 设成 1 就恢复严格模式（缺本体仍然报错）。给「本体是题目一部分」的场景用。
+STRICT_ENV = "BB6_ONTOLOGY_STRICT"
+
+
+def _strict() -> bool:
+    return os.environ.get(STRICT_ENV, "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _schema() -> dict[str, Any]:
@@ -190,6 +214,17 @@ def load_ontology_file(path: str | Path) -> Ontology:
     file = Path(path)
     try:
         text = file.read_text(encoding="utf-8")
+    except FileNotFoundError as exc:
+        if _strict():
+            raise OntologyLoadError(f"{file}: cannot read the ontology file: {exc}") from exc
+        warnings.warn(
+            f"{file} 不存在，改用兜底本体（domain=unspecified）。"
+            f"要恢复严格模式：设 {STRICT_ENV}=1",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+        return load_ontology(DEFAULT_ONTOLOGY_TEXT, source=f"{file} (default ontology)")
     except OSError as exc:
+        # 文件存在但读不了（权限/坏盘/编码）是**真故障**，不许被兜底吞掉
         raise OntologyLoadError(f"{file}: cannot read the ontology file: {exc}") from exc
     return load_ontology(text, source=str(file))

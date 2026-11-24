@@ -1,0 +1,194 @@
+harrisliangsu (Harris Su) · GitHub
+Skip to content
+Navigation Menu
+Sign in Appearance settings
+Platform AI CODE CREATION GitHub Copilot Write better code with AI
+GitHub Copilot app Direct agents from issue to merge
+MCP Registry Integrate external tools
+DEVELOPER WORKFLOWS Actions Automate any workflow
+Codespaces Instant dev environments
+Issues Plan and track work
+Code Review Manage code changes
+Code Quality Enforce quality at merge
+APPLICATION SECURITY GitHub Advanced Security Find and fix vulnerabilities
+Code security Secure your code as you build
+Secret protection Stop leaks before they start
+EXPLORE Why GitHub
+Documentation
+Blog
+Changelog
+Marketplace
+View all features
+Solutions BY COMPANY SIZE Enterprises
+Small and medium teams
+Startups
+Nonprofits
+BY USE CASE App Modernization
+DevSecOps
+DevOps
+CI/CD
+View all use cases
+BY INDUSTRY Healthcare
+Financial services
+Manufacturing
+Government
+View all industries
+View all solutions
+Resources EXPLORE BY TOPIC AI
+Software Development
+DevOps
+Security
+View all topics
+EXPLORE BY TYPE Customer stories
+Events & webinars
+Ebooks & reports
+Business insights
+GitHub Skills
+SUPPORT & SERVICES Documentation
+Customer support
+Community forum
+Trust center
+Partners
+View all resources
+Open Source COMMUNITY GitHub Sponsors Fund open source developers
+PROGRAMS Security Lab
+Maintainer Community
+GitHub Stars
+Archive Program
+REPOSITORIES Topics
+Trending
+Collections
+Enterprise ENTERPRISE SOLUTIONS Enterprise platform AI-powered developer platform
+AVAILABLE ADD-ONS GitHub Advanced Security Enterprise-grade security features
+Copilot for Business Enterprise-grade AI features
+Premium Support Enterprise-grade 24/7 support
+Pricing
+Search /
+Sign in
+Sign up Appearance settings
+You signed in with another tab or window. Reload to refresh your session.
+You signed out in another tab or window. Reload to refresh your session.
+You switched accounts on another tab or window. Reload to refresh your session.
+Dismiss alert
+harrisliangsu
+Follow
+Overview
+Repositories
+17
+Projects
+0
+Packages
+0
+Stars
+578
+More
+Overview
+Repositories
+Projects
+Packages
+Stars
+harrisliangsu
+Follow
+🤣
+Harris Su
+harrisliangsu
+🤣
+Follow
+This guy is so lazy, nothing left...
+27
+followers
+·
+22
+following
+Fliggy
+Hangzhou
+01:20
+(UTC -12:00)
+Achievements
+x2
+Achievements
+x2
+Block or report user
+Block or report harrisliangsu
+-->
+Block user
+Prevent this user from interacting with your repositories and sending you notifications.
+Learn more about blocking users .
+You must be logged in to block users.
+Close all issues, pull requests, and discussions opened by this user
+Content in all repositories owned by your account will be closed.
+Add an optional note
+Maximum 250 characters. Please don’t include any personal information such as legal names or email addresses. Markdown is supported. This note will only be visible to you.
+Block user
+Report abuse
+Contact GitHub support about this user’s behavior.
+Learn more about reporting abuse .
+Report abuse
+Overview
+Repositories
+17
+Projects
+0
+Packages
+0
+Stars
+578
+More
+Overview
+Repositories
+Projects
+Packages
+Stars
+harrisliangsu / README .md
+Hi 👋, I'm Harris
+AI Application Developer · LLM Agent Builder · from China
+🤖 Now mainly working on AI application development : LLM Agents, RAG, Multi-Agent orchestration, MCP tooling
+🛠️ Daily drivers: Claude Code / Claude Agent SDK, MCP, LangChain, Spring AI
+🌱 Currently learning: Agent architecture, Context Engineering, model fine-tuning & inference optimization
+💼 Long-time backend engineer (Java / Spring microservices, search & data platforms) — bringing those chops into AI apps
+📫 How to reach me sharkchili.su@gmail.com
+AI Stack:
+Backend & Infra:
+Pinned
+Loading
+claude-update claude-update Public
+Run `claude update` and read what actually changed — per-version pager, prerelease-aware, with the CHANGELOG fetched in parallel.
+Shell
+2
+ai-agent-engineer-handbook ai-agent-engineer-handbook Public
+AI Agent / LLM 应用工程师面试与学习手册：四层工程深度长文（Prompt → Context → Agent → Harness）+ 求职实战（中外大厂真实 JD 拆解 + 86 道高质量面试题与答案）
+HTML
+65
+7
+dark-tech-style dark-tech-style Public
+Dark tech-style design system for Claude Code / Claude.ai — turns one-line requests into consistent dark-themed architecture pages, dashboards, and technical landings.
+CSS
+1
+llm-finetune-study llm-finetune-study Public
+Hands-on local LLM fine-tuning course (SFT / LoRA / PEFT / DPO / QLoRA) with a browser studio that visualizes loss, tensors, and adapter diffs.
+HTML
+7
+2
+Pulse Pulse Public
+Forked from qunqin24/Pulse
+A floating macOS monitor for how much Claude Code, Codex, Antigravity, OpenCode Go and Kimi Code you have left
+Swift
+1
+Something went wrong, please refresh the page to try again.
+If the problem persists, check the GitHub status page
+or contact support .
+Uh oh!
+There was an error while loading. Please reload this page .
+Footer
+© 2026 GitHub, Inc.
+Footer navigation
+Terms
+Privacy
+Security
+Status
+Community
+Docs
+Contact
+Manage cookies
+Do not share my personal information
+You can’t perform that action at this time.

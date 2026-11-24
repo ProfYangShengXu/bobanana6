@@ -162,5 +162,27 @@ def test_load_file_and_missing_file(tmp_path: Path) -> None:
     path = tmp_path / "credit.yaml"
     path.write_text(VALID, encoding="utf-8")
     assert load_ontology_file(path).domain == "credit-risk"
+
+
+def test_missing_ontology_falls_back_to_default(tmp_path: Path) -> None:
+    """缺本体不许把整道题打死：兜底本体 + 一条 warning，domain 标成 unspecified。"""
+    with pytest.warns(RuntimeWarning, match="兜底本体"):
+        ontology = load_ontology_file(tmp_path / "missing.yaml")
+    assert ontology.domain == "unspecified"
+    assert len(ontology.concepts) == 1
+
+
+def test_strict_env_restores_the_old_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """本体是题目一部分时，仍然要能把它当硬前提。"""
+    monkeypatch.setenv("BB6_ONTOLOGY_STRICT", "1")
     with pytest.raises(OntologyLoadError, match="cannot read"):
         load_ontology_file(tmp_path / "missing.yaml")
+
+
+def test_default_does_not_swallow_a_corrupt_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """兜底只接「文件不存在」；文件在但坏了属于真故障，必须继续报错。"""
+    monkeypatch.delenv("BB6_ONTOLOGY_STRICT", raising=False)
+    broken = tmp_path / "broken.yaml"
+    broken.write_text("domain: d\nversion: '1'\nconcepts: {}\n", encoding="utf-8")
+    with pytest.raises(OntologyLoadError):
+        load_ontology_file(broken)

@@ -1,0 +1,19 @@
+source,location,point
+hunt-projects:3,143,send_email 标记为需要人工确认返回 pending
+hunt-projects:3,153,ToolRegistry 工具权限与沙箱策略统一管理
+hunt-projects:3,341,手机号正则 1[3-9]+9 敏感信息检测
+hunt-projects:3,342,身份证正则 d{17}[dXx] 敏感信息检测
+hunt-projects:3,1297,短期记忆滑动窗口保留最近 20 轮对话
+hunt-projects:3,1299,长期记忆用 Chroma 向量库存储存储摘要
+hunt-projects:3,1295,90 天 TTL 自动过期机制
+hunt-projects:3,1310,主力模型 GPT-4o 效果最好
+hunt-projects:3,1312,兜底方案本地 Qwen2.5 自部署
+hunt-projects:3,1316,熔断器连续 5 次失败触发 60 秒熔断
+hunt-projects:3,1354,OpenTelemetry+LangSmith 全链路追踪监控
+hunt-projects:3,1351,安全防护层输入/沙箱/输出三层 Guardrails
+hunt-projects:3,5,企业级 AI Agent 核心定位技术栈
+hunt-projects:3,787,查询长度<50 路由到 gpt-4.1-nano 小模型
+hunt-projects:3,793,复杂查询路由到 gpt-4o 主力模型
+hunt-projects:3,1349,系统回答框架安全 + 记忆 + 降级 + 可观测
+hunt-projects:3,1353,可靠性四级降级链路保持 99.5% 可用性
+hunt-projects:3,1342,工具调用限制防死循环 max_execution_time=30s

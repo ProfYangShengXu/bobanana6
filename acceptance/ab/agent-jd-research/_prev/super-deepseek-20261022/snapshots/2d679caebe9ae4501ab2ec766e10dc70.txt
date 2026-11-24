@@ -1,0 +1,22 @@
+# 检索清单：2026 年阿里巴巴 AI Agent 岗与 LLM 应用岗的招聘要求、职级技能栈，以及该公司的真实面经与面试考点
+
+问题：2026 年阿里巴巴 AI Agent 岗与 LLM 应用岗的招聘要求、职级技能栈，以及该公司的真实面经与面试考点
+种子（起点，不构成范围）：https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E9%98%BF%E9%87%8C%E5%B7%B4%E5%B7%B4/%E5%B2%97%E4%BD%8D%E8%A6%81%E6%B1%82.md, https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E9%98%BF%E9%87%8C%E5%B7%B4%E5%B7%B4/%E9%9D%A2%E8%AF%95%E9%A2%98%E4%B8%8E%E9%9D%A2%E7%BB%8F.md, https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E9%98%BF%E9%87%8C%E5%B7%B4%E5%B7%B4/%E7%9C%9F%E5%AE%9E%E9%9D%A2%E7%BB%8F-%E7%89%9B%E5%AE%A2%E5%AE%9E%E5%BD%95.md
+
+共找到 3 份材料：
+
+| ref | 信任层 | 走的后端 | 降级 | 地址 |
+| --- | --- | --- | --- | --- |
+| hunt-alibaba:1 | T3 | direct | 否 | https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E9%98%BF%E9%87%8C%E5%B7%B4%E5%B7%B4/%E5%B2%97%E4%BD%8D%E8%A6%81%E6%B1%82.md |
+| hunt-alibaba:2 | T3 | direct | 否 | https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E9%98%BF%E9%87%8C%E5%B7%B4%E5%B7%B4/%E9%9D%A2%E8%AF%95%E9%A2%98%E4%B8%8E%E9%9D%A2%E7%BB%8F.md |
+| hunt-alibaba:3 | T3 | direct | 否 | https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E9%98%BF%E9%87%8C%E5%B7%B4%E5%B7%B4/%E7%9C%9F%E5%AE%9E%E9%9D%A2%E7%BB%8F-%E7%89%9B%E5%AE%A2%E5%AE%9E%E5%BD%95.md |
+
+信任层：T1 官方文档/API · T2 论文/官方博客 · T3 社区 · T4 不知名博客/聚合站（只当线索）。
+
+## 没取到的（具名，不是空内容）
+
+- `https://careers.aliyun.com`: no backend could read 'https://careers.aliyun.com' -- direct: empty (local conversion yielded only 41 visible chars (< 200)); jina: unavailable ([Errno 101] Network is unreachable)
+- `https://www.nowcoder.com/discuss/865622724096315392`: no backend could read 'https://www.nowcoder.com/discuss/865622724096315392' -- direct: empty (local conversion yielded only 51 visible chars (< 200)); jina: unavailable (circuit open for this host in this hunt)
+- `https://www.nowcoder.com/feed/main/detail/10ba23cc70984996a6e307a8f85f7ccb`: no backend could read 'https://www.nowcoder.com/feed/main/detail/10ba23cc70984996a6e307a8f85f7ccb' -- direct: empty (local conversion yielded only 49 visible chars (< 200)); jina: unavailable ([Errno 101] Network is unreachable)
+- `https://www.nowcoder.com/feed/main/detail/c6588e2d5ce24c3195ed40413fd19753`: no backend could read 'https://www.nowcoder.com/feed/main/detail/c6588e2d5ce24c3195ed40413fd19753' -- direct: empty (local conversion yielded only 44 visible chars (< 200)); jina: unavailable (circuit open for this host in this hunt)
+

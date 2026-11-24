@@ -1,0 +1,436 @@
+{
+  "hunt-alibaba": {
+    "backend": "",
+    "body": "2b678edd32bb77e761eb594628ebd101.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "research"
+  },
+  "hunt-alibaba:1": {
+    "backend": "",
+    "body": "dc07e2ed4c3e6abd4d8e599eb9972251.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-alibaba:2": {
+    "backend": "",
+    "body": "2685276ecf068fa35ad99ad63a0859cc.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-alibaba:3": {
+    "backend": "",
+    "body": "5571d773688af989f86fcf061f0b11b1.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-alibaba:4": {
+    "backend": "",
+    "body": "1420940fb8c20b802448d63ef251856f.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T4"
+  },
+  "hunt-alibaba:5": {
+    "backend": "",
+    "body": "b0a16fc418519975d8e077b7adf6d625.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T4"
+  },
+  "hunt-alibaba:6": {
+    "backend": "",
+    "body": "af3f0a86b5528e04b066894bbbff8c83.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T4"
+  },
+  "hunt-antgroup": {
+    "backend": "",
+    "body": "f6f93069deeb745f71055263f408e39a.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "research"
+  },
+  "hunt-antgroup:1": {
+    "backend": "",
+    "body": "bab7bef8f407211088e1b7ff8ced130a.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-antgroup:2": {
+    "backend": "",
+    "body": "bff22250ef964f95bb3ef591b9fd604c.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-baidu": {
+    "backend": "",
+    "body": "68b75262424f8c1d84503049a2a5ab8c.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "research"
+  },
+  "hunt-baidu:1": {
+    "backend": "",
+    "body": "3e4b006565814b763d167a1381594bda.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-baidu:2": {
+    "backend": "",
+    "body": "c5a5f441b18b1be8dfdc922188b6c146.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-baidu:3": {
+    "backend": "",
+    "body": "5d8810519675a839ade3f839842c2f53.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-baidu:4": {
+    "backend": "",
+    "body": "1bb2a8be7afb862837e83a019023408c.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T4"
+  },
+  "hunt-bytedance": {
+    "backend": "",
+    "body": "f69fedc88b1f5030c6319aeaaeaaed62.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "research"
+  },
+  "hunt-bytedance:1": {
+    "backend": "",
+    "body": "510a3eda1f063ef777d6d57eee49fafc.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-bytedance:2": {
+    "backend": "",
+    "body": "06f5aaa3c0f9e4dd689684e2f257867c.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-bytedance:3": {
+    "backend": "",
+    "body": "0dbe1e2c88592261afe6b52dadb898a7.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-bytedance:4": {
+    "backend": "",
+    "body": "176a95c57814055257c57dd3d8ccd2d2.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T4"
+  },
+  "hunt-bytedance:5": {
+    "backend": "",
+    "body": "fcec9349fc99d20f59520c6bde64551b.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T4"
+  },
+  "hunt-general": {
+    "backend": "",
+    "body": "b72ad50862a499a43fe6017bfa014e12.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "research"
+  },
+  "hunt-general:1": {
+    "backend": "",
+    "body": "07e8a71b180c62d84a68173371575105.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-general:2": {
+    "backend": "",
+    "body": "86aca677989b0619a9b8ed70db9f98b9.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-general:3": {
+    "backend": "",
+    "body": "87a14743d9d6b44ebe49656628f3bc51.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-general:4": {
+    "backend": "",
+    "body": "035c6e578618545d80e48375640c8e23.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-google": {
+    "backend": "",
+    "body": "aac4060c731e86cd0f0a5c5be3486d74.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "research"
+  },
+  "hunt-google:1": {
+    "backend": "",
+    "body": "bd17e8ef6d6dceffa6d2d435aa772d72.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-google:2": {
+    "backend": "",
+    "body": "01d52b7126b9eed0c92ad9d8fd6b5a58.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-huawei": {
+    "backend": "",
+    "body": "745e21003e5fe5b972730842fe541ae0.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "research"
+  },
+  "hunt-huawei:1": {
+    "backend": "",
+    "body": "cb2ab332ad3d58ea10f205342b3d5d38.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-huawei:2": {
+    "backend": "",
+    "body": "d904edcb1aa27b531d83c0d0f16817f9.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-huawei:3": {
+    "backend": "",
+    "body": "2b7cb50d74d7753a4e362d6fdbddbf84.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-kuaishou": {
+    "backend": "",
+    "body": "e2f4b95fce88553eba050aa90cff0d51.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "research"
+  },
+  "hunt-kuaishou:1": {
+    "backend": "",
+    "body": "9385636d8dd8d3c0d221631e21a2af18.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-kuaishou:2": {
+    "backend": "",
+    "body": "6290098cdf001369b0efb71f798e461b.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-kuaishou:3": {
+    "backend": "",
+    "body": "69b3e4599f6b2040a719f7f0619b8a64.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-meituan": {
+    "backend": "",
+    "body": "2365a007d2bbd54b25cf86fce89390c1.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "research"
+  },
+  "hunt-meituan:1": {
+    "backend": "",
+    "body": "356cee2028e4b19c04761a0bc7a7c4b8.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-meituan:2": {
+    "backend": "",
+    "body": "8087b0b65f2e1cc96fab6b01c5deb942.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-microsoft": {
+    "backend": "",
+    "body": "77162fe08188591ad78bc63c68b50dd6.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "research"
+  },
+  "hunt-microsoft:1": {
+    "backend": "",
+    "body": "8ebe3394bbfae428b3fcc8ef006031f0.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-microsoft:2": {
+    "backend": "",
+    "body": "4c16b04305b695fa3652b55ba7041414.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-openai": {
+    "backend": "",
+    "body": "eb899e761310dd4dc0615172ba1753a1.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "research"
+  },
+  "hunt-openai:1": {
+    "backend": "",
+    "body": "3d7f52164469781b81120dc1663842d8.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-openai:2": {
+    "backend": "",
+    "body": "46ca86d39670d2aa2747d9c8936b4796.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-projects": {
+    "backend": "",
+    "body": "a3296c7042a7bb801c6a27128702fd95.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "research"
+  },
+  "hunt-projects:1": {
+    "backend": "",
+    "body": "bde85ae213af0958ba3bb6fe5b78ce60.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-projects:2": {
+    "backend": "",
+    "body": "79793055b81d2fae839bf952c51bcfc3.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-projects:3": {
+    "backend": "",
+    "body": "159629791cebba9882a217e28cbcea7f.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-projects:4": {
+    "backend": "",
+    "body": "cc64792c01a47aa53cfd240bd4c1ca4e.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-projects:5": {
+    "backend": "",
+    "body": "cbc3ebe00172b8efd64b06460133fb8c.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-tencent": {
+    "backend": "",
+    "body": "5ecf2cc86e20807707f93364643a6034.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "research"
+  },
+  "hunt-tencent:1": {
+    "backend": "",
+    "body": "3bc8c4627271bfb24c0face6531e5e88.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-tencent:2": {
+    "backend": "",
+    "body": "c05eec2a8c1a82e40a24bda5c329755d.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-xiaohongshu": {
+    "backend": "",
+    "body": "c62853e1a94de1ac7ecfc4da95c918e8.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "research"
+  },
+  "hunt-xiaohongshu:1": {
+    "backend": "",
+    "body": "fa89fa90836cb012fdacd91d7a7ccfa8.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-xiaohongshu:2": {
+    "backend": "",
+    "body": "cc1483fb7afaafd5ae5948d7ef8a088c.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-xiaohongshu:3": {
+    "backend": "",
+    "body": "499ddd4ce6e97ea24dacd47801a85f7a.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T3"
+  },
+  "hunt-xiaohongshu:4": {
+    "backend": "",
+    "body": "fccc3c7c6e79ddae33016144cf2231ce.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T4"
+  },
+  "hunt-xiaohongshu:5": {
+    "backend": "",
+    "body": "218e7d97df2ad1cba00ee1700274f009.txt",
+    "captured_at": "2026-10-22T09:55:10.778247+08:00",
+    "degraded": "False",
+    "source_kind": "T4"
+  },
+  "instruction": {
+    "backend": "",
+    "body": "4d737a603c8e96199fbd9fef6a8f3586.md",
+    "captured_at": "2026-10-22T09:55:10.778041+08:00",
+    "degraded": "False",
+    "source_kind": "file"
+  }
+}

@@ -1,0 +1,57 @@
+line,ref,snippet
+332,hunt-projects:2,"code_result: CodeResult = {"}
+332,hunt-projects:2,"\"language\": \"python\","}
+332,hunt-projects:2,"\"code\": code,"}
+332,hunt-projects:2,"\"explanation\": content,"}
+340,hunt-projects:2,"\"test_result\": test_result,"}
+340,hunt-projects:2,"}\"}
+341,hunt-projects:2,"\"\"}"
+342,hunt-projects:2,"\"return {"}
+345,hunt-projects:2,"AIMessage("}
+345,hunt-projects:3,"> **4. 单节点测试**：每个 Agent 节点可以单独测试，传入 mock State 验证逻辑。图的结构（边和路由）也可以用 unit test 验证。"
+827,hunt-projects:2,"> **4. 单节点测试**：每个 Agent 节点可以单独测试，传入 mock State 验证逻辑。图的结构（边和路由）也可以用 unit test 验证。"
+829,hunt-projects:2,"---"
+831,hunt-projects:2,"## 六、项目亮点总结"
+832,hunt-projects:2,"|"
+833,hunt-projects:2,"| 维度 | 内容 |"
+834,hunt-projects:2,"|------|------|"
+835,hunt-projects:2,"| 架构 | LangGraph Supervisor 模式，有状态图 + 条件路由 |"
+836,hunt-projects:2,"| Agent 设计 | 3 个专业 Agent + 共享 State 通信 |"
+837,hunt-projects:2,"| 人工介入 | interrupt_before 实现 Human-in-the-loop |"
+838,hunt-projects:2,"| 健壮性 | 三层错误处理 + 迭代上限 + 成本上限 |"
+839,hunt-projects:2,"| 可观测 | LangSmith Tracing + 结构化日志 + 可视化回放 |"
+840,hunt-projects:2,"| 成本 | 模型分级 + 实时追踪 + 上限控制，平均 $0.15/任务 |"
+1,hunt-projects:3,"# 项目三：生产级 Agent 应用"
+2,hunt-projects:3,""
+3,hunt-projects:3,"## 一、项目概述"
+4,hunt-projects:3,""
+5,hunt-projects:3,"**一句话描述**：一个面向企业的生产级 AI Agent，具备工具调用、长短期记忆、安全防护（Guardrails）、可观测性（Tracing）和完善的运维体系，可安全地部署在生产环境中处理客户请求。"
+6,hunt-projects:3,""
+7,hunt-projects:3,"**技术亮点**："
+8,hunt-projects:3,"- 完整的安全防护链路：输入过滤 → 沙箱执行 → 输出过滤"
+9,hunt-projects:3,"- Guardrails 机制防止 prompt injection、敏感信息泄露、有害内容生成"
+10,hunt-projects:3,"- 短期记忆（对话窗口）+ 长期记忆（向量存储）双层记忆系统"
+11,hunt-projects:3,"- OpenTelemetry + LangSmith 全链路 Tracing"
+12,hunt-projects:3,"- 优雅降级策略：LLM 不可用时自动回退"
+13,hunt-projects:3,"- Docker 容器化 + K8s 部署 + 灰度"
+129,hunt-projects:3,"conn = sqlite3.connect(f\"file:{database}.db?mode=ro\", uri=True)"}
+130,hunt-projects:3,"cursor = conn.execute(query)"
+131,hunt-projects:3,"columns = [desc[0] for desc in cursor.description]"
+132,hunt-projects:3,"rows = cursor.fetchall()"
+133,hunt-projects:3,"conn.close()"
+135,hunt-projects:3,"result = [dict(zip(columns, row)) for row in rows[:100]]"
+136,hunt-projects:3,"return json.dumps(result, ensure_ascii=False)"
+139,hunt-projects:3,"@tool"
+140,hunt-projects:3,"def send_email(to: str, subject: str, body: str) -> str:"
+141,hunt-projects:3,"    \"\"\"发送邮件。需要人工确认后才会真正发送。\"\"\""
+1347,hunt-projects:3,"## 七、项目亮点总结"
+1348,hunt-projects:3,""
+1349,hunt-projects:3,"| 维度 | 内容 |"
+1350,hunt-projects:3,"|------|------|"
+1351,hunt-projects:3,"| 安全防护 | 三层 Guardrails（输入/沙箱/输出），Prompt Injection 检测准确率 95% |"
+1352,hunt-projects:3,"| 记忆系统 | 短期滑动窗口 + 长期向量存储，自动摘要压缩 |"
+1353,hunt-projects:3,"| 可靠性 | 四级 LLM 降级 + 熔断器，两次 OpenAI 故障期间可用性 99.5% |"
+1354,hunt-projects:3,"| 可观测 | OpenTelemetry Tracing + Prometheus Metrics + ELK Logs |"
+1355,hunt-projects:3,"| 成本控制 | 三层限额 + 模型自动选择，API 成本降低 60% |"
+1356,hunt-projects:3,"| 部署 | Docker + K8s + Istio 灰度发布，4 步渐进放量 |"
+1357,hunt-projects:3,"| 工具安全 | 权限分级 + 参数校验 + 沙箱隔离 + 人工审批 |"

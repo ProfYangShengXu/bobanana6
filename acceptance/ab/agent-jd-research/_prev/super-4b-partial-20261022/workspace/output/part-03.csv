@@ -1,0 +1,53 @@
+text
+hunt-baidu:3:207,- KIMI 的方法：据说使用了类似的长上下文技术，支持 200k+ 上下文
+hunt-baidu:3:208,- 实际应用：对超长文档用 RAG 可能比原生长上下文更经济
+hunt-baidu:3:210,**Q3：模型涌现能力你怎么理解**？
+hunt-baidu:3:211,- 定义：随模型规模增加，某些能力从无到有的突变
+hunt-baidu:3:212,- 典型例子：few-shot learning、chain-of-thought reasoning
+hunt-baidu:3:213,- 争议：BIG-bench research 指出用非线性度量时涌现消失
+hunt-baidu:3:214,- 可能的解释：模型内部表征的相变、任务难度的阈值效应
+hunt-baidu:3:217,**Q4：百度搜索和大模型怎么结合**？
+hunt-baidu:3:218,- Query 理解增强：用 LLM 做 query 改写、意图识别
+hunt-baidu:3:313,1. **理论深度极深**：Transformer、RLHF、位置编码等会追问到数学公式级别
+hunt-baidu:3:314,2. **手写代码是特色**：除了 LeetCode 还会要求手写 Tokenizer/Attention 等模型代码
+hunt-baidu:3:315,3. **必问文心一言**：一定要提前用文心一言/千帆平台，能给出客观评价
+hunt-baidu:3:316,4. **Agent 设计题**：从 0 到 1 设计 Agent 系统是高频题
+hunt-baidu:3:317,5. **算法题偏重 DP 和数据结构**：股票系列、树、链表是常见类型
+hunt-baidu:3:320,1. 能手写 BPE Tokenizer 和 Multi-Head Attention 的 PyTorch 代码
+hunt-baidu:3:321,2. RLHF/DPO/PPO 的完整流程和数学公式要烂熟于心
+hunt-baidu:3:322,3. 提前体验文心一言和千帆平台，准备客观的产品评价
+hunt-baidu:3:323,4. 准备一个 Agent 项目，能讲清楚从设计到部署的完整链路
+hunt-baidu:3:324,5. 算法题重点刷 DP 类（股票系列）和手写模型代码
+hunt-baidu:3:325,6. 关注百度在 AI 搜索和 Agent 领域的最新动态
+hunt-baidu:4:17,AI 大模型 Agent 面试精选：15 道高频题通关指南
+hunt-bytedance:1,1,- 本科及以上，计算机及相关专业
+hunt-bytedance:1,1,- 熟悉至少一门：Java / Python / Go / C/C++ / JS
+hunt-bytedance:1,1,- LLM 应用架构
+hunt-bytedance:1,1,- Prompt Engineering、上下文工程、数据评测
+hunt-bytedance:1,1,- 对 Agent、RAG、ReAct 等技术有认知和实践
+hunt-bytedance:1,1,- 了解 SFT/RLHF 等模型优化技术
+hunt-bytedance:1,1,- Agent 流程设计、评估系统、上下文工程
+hunt-bytedance:1,1,- 工具开发（MCP 及其他工具协议）
+hunt-bytedance:1,1,- 有从 0→1 搭建 Agent 应用经验者优先
+hunt-bytedance:1,1,- 能独立完成 Agent 应用的设计、开发和部署
+hunt-bytedance:1,1,- 强调**创新能力和创新意识**
+hunt-bytedance:1,1,- 紧跟 AI 领域最新发展
+hunt-bytedance:1,1,- 良好的业务理解和跨团队沟通
+hunt-bytedance:1,1,- 研发效能方向经验加分
+hunt-bytedance:2,1,- 2-3 轮技术面 + HR 面
+hunt-bytedance:2,1,- 每轮：自我介绍（5min）→ 技术问题（15-20min）→ 编程题（30min）
+hunt-bytedance:2,1,- 编程题难度：LeetCode Medium ~ Hard
+hunt-bytedance:3,1,**来源**: 牛客网 2025-03-22 | 面试者自评：说不明白业务逻辑
+hunt-bytedance:3,1,**面试问题（16 道）**
+hunt-bytedance:3,1,1. 多模态大模型的具体结构
+hunt-bytedance:3,1,2. 多模态的用户信息怎么存储和使用
+hunt-bytedance:3,1,3. Agent 项目背景
+hunt-bytedance:3,1,4. RAG 系统流程
+hunt-bytedance:3,1,5. LoRA 的原理和 QLoRA 的原理，QLoRA 怎么优化显存？
+hunt-bytedance:3,1,6. 演示 Agent 项目实现细节
+hunt-bytedance:3,1,7. DeepSeek R1 的基础知识和推理能力
+hunt-bytedance:3,1,8. MCP 协议和 Agent 通信机制
+hunt-bytedance:3,1,9. 位置编码和注意力机制
+hunt-bytedance:3,1,10. Transformer 核心组件
+hunt-bytedance:4,1,字节 AI agent 一面 面吐了..._牛客网
+hunt-bytedance:4,1,https://www.nowcoder.com/feed/main/detail/5b4751ec41104a40b513738125a03ffd

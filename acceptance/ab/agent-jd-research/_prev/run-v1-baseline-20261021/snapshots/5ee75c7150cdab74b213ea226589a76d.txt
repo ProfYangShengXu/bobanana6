@@ -1,0 +1,23 @@
+# 检索清单：AI Agent 工程岗要求掌握的工具与框架：LangChain/LangGraph/MCP/RAG/向量库等各自要求到什么程度
+
+问题：AI Agent 工程岗要求掌握的工具与框架：LangChain/LangGraph/MCP/RAG/向量库等各自要求到什么程度
+种子（起点，不构成范围）：https://raw.githubusercontent.com/harrisliangsu/ai-agent-engineer-handbook/main/README.md
+
+共找到 3 份材料：
+
+| ref | 信任层 | 走的后端 | 降级 | 地址 |
+| --- | --- | --- | --- | --- |
+| hunt-tooling:1 | T3 | direct | 否 | https://raw.githubusercontent.com/harrisliangsu/ai-agent-engineer-handbook/main/README.md |
+| hunt-tooling:2 | T3 | direct+html2text | 否 | https://github.com/ |
+| hunt-tooling:3 | T3 | direct+html2text | 否 | https://github.com/harrisliangsu |
+
+信任层：T1 官方文档/API · T2 论文/官方博客 · T3 社区 · T4 不知名博客/聚合站（只当线索）。
+
+## 需要登录态（没有自己去抓）
+
+- `https://claude.com/claude-code`（jina）
+
+## 没取到的（具名，不是空内容）
+
+- `https://claude.com/claude-code`: no backend could read 'https://claude.com/claude-code' -- direct: timeout (timed out); jina: needs_login (HTTP 401)
+

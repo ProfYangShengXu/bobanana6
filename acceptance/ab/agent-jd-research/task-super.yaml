@@ -1,0 +1,181 @@
+# ★★ jd-research 超级版：14 个研究方向 / 5 份产物 / 4 条硬约束
+#
+# 与 task.yaml 的差别（这就是"超级版"的定义）：
+#   方向   5 → 14          （12 家公司 + 通用知识 + 项目实战）
+#   材料   29 → 最多 112   （每个 ref 默认展开 8 份）
+#   产物   4 → 5           （多了系统设计这份）
+#   约束   3 → 4           （题库 25→60 题、矩阵 6→14 家、攻略 5→6 阶段）
+#   轮次   6 → 8
+#
+# ★ 所有种子都是已核实 200 的真实文件路径，不是编的。
+#   AAAAhuihui/agent 仓库共 71 个 md，本文件用到其中 33 个。
+#
+# ★ `visibility: open` 依然是必需的 —— Runner._research 对非 open 的任务具名拒。
+task_id: agent-jd-research-super
+goal: >
+  调研 2026 年 12 家大厂（字节/腾讯/阿里/百度/美团/快手/小红书/华为/微软/OpenAI/谷歌/蚂蚁）
+  AI Agent 岗与 LLM 应用岗的招聘要求与真实面试考点，横向补上系统设计与项目实战两块，
+  产出五份可直接用的材料：JD 要求矩阵、面经题库、系统设计答题框架、分阶段学习攻略、覆盖统计。
+version: 1
+statement: instruction
+
+deliverables:
+  - name: output/jd-matrix.md
+    schema: {text: str}
+  - name: output/interview-bank.md
+    schema: {text: str}
+  - name: output/system-design.md
+    schema: {text: str}
+  - name: output/roadmap.md
+    schema: {text: str}
+  - name: output/summary.json
+    schema: {text: str}
+    depends_on:
+      - output/jd-matrix.md
+      - output/interview-bank.md
+      - output/system-design.md
+      - output/roadmap.md
+
+sources:
+  - {ref: instruction, locator: input/instruction-super.md}
+
+  # ★★ 12 家公司 × 2-3 份材料 + 2 个横向主题 × 4-5 份材料
+  #    每个来源默认展开 8 份 ⇒ 14 个 ref 最多 112 份材料。
+  - ref: hunt-bytedance
+    kind: research
+    question: "2026 年字节跳动 AI Agent 岗与 LLM 应用岗的招聘要求、职级技能栈，以及该公司的真实面经与面试考点"
+    seeds:
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E5%AD%97%E8%8A%82%E8%B7%B3%E5%8A%A8/%E5%B2%97%E4%BD%8D%E8%A6%81%E6%B1%82.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E5%AD%97%E8%8A%82%E8%B7%B3%E5%8A%A8/%E9%9D%A2%E8%AF%95%E9%A2%98%E4%B8%8E%E9%9D%A2%E7%BB%8F.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E5%AD%97%E8%8A%82%E8%B7%B3%E5%8A%A8/%E7%9C%9F%E5%AE%9E%E9%9D%A2%E7%BB%8F-%E7%89%9B%E5%AE%A2%E5%AE%9E%E5%BD%95.md"
+  - ref: hunt-tencent
+    kind: research
+    question: "2026 年腾讯 AI Agent 岗与 LLM 应用岗的招聘要求、职级技能栈，以及该公司的真实面经与面试考点"
+    seeds:
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E8%85%BE%E8%AE%AF/%E5%B2%97%E4%BD%8D%E8%A6%81%E6%B1%82.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E8%85%BE%E8%AE%AF/%E9%9D%A2%E8%AF%95%E9%A2%98%E4%B8%8E%E9%9D%A2%E7%BB%8F.md"
+  - ref: hunt-alibaba
+    kind: research
+    question: "2026 年阿里巴巴 AI Agent 岗与 LLM 应用岗的招聘要求、职级技能栈，以及该公司的真实面经与面试考点"
+    seeds:
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E9%98%BF%E9%87%8C%E5%B7%B4%E5%B7%B4/%E5%B2%97%E4%BD%8D%E8%A6%81%E6%B1%82.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E9%98%BF%E9%87%8C%E5%B7%B4%E5%B7%B4/%E9%9D%A2%E8%AF%95%E9%A2%98%E4%B8%8E%E9%9D%A2%E7%BB%8F.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E9%98%BF%E9%87%8C%E5%B7%B4%E5%B7%B4/%E7%9C%9F%E5%AE%9E%E9%9D%A2%E7%BB%8F-%E7%89%9B%E5%AE%A2%E5%AE%9E%E5%BD%95.md"
+  - ref: hunt-baidu
+    kind: research
+    question: "2026 年百度 AI Agent 岗与 LLM 应用岗的招聘要求、职级技能栈，以及该公司的真实面经与面试考点"
+    seeds:
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E7%99%BE%E5%BA%A6/%E5%B2%97%E4%BD%8D%E8%A6%81%E6%B1%82.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E7%99%BE%E5%BA%A6/%E9%9D%A2%E8%AF%95%E9%A2%98%E4%B8%8E%E9%9D%A2%E7%BB%8F.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E7%99%BE%E5%BA%A6/%E7%9C%9F%E5%AE%9E%E9%9D%A2%E7%BB%8F-%E7%BD%91%E7%BB%9C%E5%AE%9E%E5%BD%95.md"
+  - ref: hunt-meituan
+    kind: research
+    question: "2026 年美团 AI Agent 岗与 LLM 应用岗的招聘要求、职级技能栈，以及该公司的真实面经与面试考点"
+    seeds:
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E7%BE%8E%E5%9B%A2/%E5%B2%97%E4%BD%8D%E8%A6%81%E6%B1%82.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E7%BE%8E%E5%9B%A2/%E9%9D%A2%E8%AF%95%E9%A2%98%E4%B8%8E%E9%9D%A2%E7%BB%8F.md"
+  - ref: hunt-kuaishou
+    kind: research
+    question: "2026 年快手 AI Agent 岗与 LLM 应用岗的招聘要求、职级技能栈，以及该公司的真实面经与面试考点"
+    seeds:
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E5%BF%AB%E6%89%8B/%E5%B2%97%E4%BD%8D%E8%A6%81%E6%B1%82.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E5%BF%AB%E6%89%8B/%E9%9D%A2%E8%AF%95%E9%A2%98%E4%B8%8E%E9%9D%A2%E7%BB%8F.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E5%BF%AB%E6%89%8B/%E7%9C%9F%E5%AE%9E%E9%9D%A2%E7%BB%8F-%E7%BD%91%E7%BB%9C%E5%AE%9E%E5%BD%95.md"
+  - ref: hunt-xiaohongshu
+    kind: research
+    question: "2026 年小红书 AI Agent 岗与 LLM 应用岗的招聘要求、职级技能栈，以及该公司的真实面经与面试考点"
+    seeds:
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E5%B0%8F%E7%BA%A2%E4%B9%A6/%E5%B2%97%E4%BD%8D%E8%A6%81%E6%B1%82.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E5%B0%8F%E7%BA%A2%E4%B9%A6/%E9%9D%A2%E8%AF%95%E9%A2%98%E4%B8%8E%E9%9D%A2%E7%BB%8F.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E5%B0%8F%E7%BA%A2%E4%B9%A6/%E7%9C%9F%E5%AE%9E%E9%9D%A2%E7%BB%8F-%E7%89%9B%E5%AE%A2%E5%AE%9E%E5%BD%95.md"
+  - ref: hunt-huawei
+    kind: research
+    question: "2026 年华为 AI Agent 岗与 LLM 应用岗的招聘要求、职级技能栈，以及该公司的真实面经与面试考点"
+    seeds:
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E5%8D%8E%E4%B8%BA/%E5%B2%97%E4%BD%8D%E8%A6%81%E6%B1%82.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E5%8D%8E%E4%B8%BA/%E9%9D%A2%E8%AF%95%E9%A2%98%E4%B8%8E%E9%9D%A2%E7%BB%8F.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E5%8D%8E%E4%B8%BA/%E7%9C%9F%E5%AE%9E%E9%9D%A2%E7%BB%8F-%E7%BD%91%E7%BB%9C%E5%AE%9E%E5%BD%95.md"
+  - ref: hunt-microsoft
+    kind: research
+    question: "2026 年微软 AI Agent 岗与 LLM 应用岗的招聘要求、职级技能栈，以及该公司的真实面经与面试考点"
+    seeds:
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E5%BE%AE%E8%BD%AF/%E5%B2%97%E4%BD%8D%E8%A6%81%E6%B1%82.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E5%BE%AE%E8%BD%AF/%E9%9D%A2%E8%AF%95%E9%A2%98%E4%B8%8E%E9%9D%A2%E7%BB%8F.md"
+  - ref: hunt-openai
+    kind: research
+    question: "2026 年OpenAI AI Agent 岗与 LLM 应用岗的招聘要求、职级技能栈，以及该公司的真实面经与面试考点"
+    seeds:
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/OpenAI/%E5%B2%97%E4%BD%8D%E8%A6%81%E6%B1%82.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/OpenAI/%E9%9D%A2%E8%AF%95%E9%A2%98%E4%B8%8E%E9%9D%A2%E7%BB%8F.md"
+  - ref: hunt-google
+    kind: research
+    question: "2026 年谷歌 AI Agent 岗与 LLM 应用岗的招聘要求、职级技能栈，以及该公司的真实面经与面试考点"
+    seeds:
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E8%B0%B7%E6%AD%8C/%E5%B2%97%E4%BD%8D%E8%A6%81%E6%B1%82.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E8%B0%B7%E6%AD%8C/%E9%9D%A2%E8%AF%95%E9%A2%98%E4%B8%8E%E9%9D%A2%E7%BB%8F.md"
+  - ref: hunt-antgroup
+    kind: research
+    question: "2026 年蚂蚁集团 AI Agent 岗与 LLM 应用岗的招聘要求、职级技能栈，以及该公司的真实面经与面试考点"
+    seeds:
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E8%9A%82%E8%9A%81%E9%9B%86%E5%9B%A2/%E5%B2%97%E4%BD%8D%E8%A6%81%E6%B1%82.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E8%9A%82%E8%9A%81%E9%9B%86%E5%9B%A2/%E9%9D%A2%E8%AF%95%E9%A2%98%E4%B8%8E%E9%9D%A2%E7%BB%8F.md"
+  - ref: hunt-general
+    kind: research
+    question: "AI Agent 岗系统设计题的考法与答题框架，以及跨公司通用的核心概念与 2025/2026 高频新题"
+    seeds:
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E9%80%9A%E7%94%A8%E7%9F%A5%E8%AF%86/%E7%B3%BB%E7%BB%9F%E8%AE%BE%E8%AE%A1%E9%9D%A2%E8%AF%95%E9%A2%98-%E8%BF%9B%E9%98%B6%E7%AF%87.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E9%80%9A%E7%94%A8%E7%9F%A5%E8%AF%86/%E6%A0%B8%E5%BF%83%E6%A6%82%E5%BF%B5%E8%AF%A6%E8%A7%A3%E4%B8%8E%E5%8F%82%E8%80%83%E7%AD%94%E6%A1%88.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E9%80%9A%E7%94%A8%E7%9F%A5%E8%AF%86/%E9%AB%98%E9%A2%91%E9%9D%A2%E8%AF%95%E6%96%B0%E9%A2%98-2025.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E9%80%9A%E7%94%A8%E7%9F%A5%E8%AF%86/%E6%8A%80%E6%9C%AF%E7%9F%A5%E8%AF%86%E7%82%B9%E6%B1%87%E6%80%BB.md"
+  - ref: hunt-projects
+    kind: research
+    question: "AI Agent 岗项目实战与实操考题：RAG 问答、多 Agent 协作、生产级 Agent、ReAct 各自要做到什么程度算过关"
+    seeds:
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E9%A1%B9%E7%9B%AE%E5%AE%9E%E6%88%98/01-RAG%E7%9F%A5%E8%AF%86%E9%97%AE%E7%AD%94%E7%B3%BB%E7%BB%9F.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E9%A1%B9%E7%9B%AE%E5%AE%9E%E6%88%98/02-%E5%A4%9AAgent%E5%8D%8F%E4%BD%9C%E7%B3%BB%E7%BB%9F.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E9%A1%B9%E7%9B%AE%E5%AE%9E%E6%88%98/03-%E7%94%9F%E4%BA%A7%E7%BA%A7Agent%E5%BA%94%E7%94%A8.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E9%A1%B9%E7%9B%AE%E5%AE%9E%E6%88%98/%E5%AE%9E%E6%93%8D%E8%80%83%E9%A2%98/03-ReAct%E6%A8%A1%E5%BC%8FAgent.md"
+      - "https://raw.githubusercontent.com/AAAAhuihui/agent/main/%E9%A1%B9%E7%9B%AE%E5%AE%9E%E6%88%98/%E5%AE%9E%E6%93%8D%E8%80%83%E9%A2%98/01-%E6%99%BA%E8%83%BD%E6%96%87%E6%A1%A3%E9%97%AE%E7%AD%94Agent.md"
+
+constraints:
+  hard:
+    - id: C-jd-matrix-covers-14
+      kind: custom
+      target: output/jd-matrix.md
+      spec:
+        check: shell_command
+        command: "python3 -c \"import pathlib; t=pathlib.Path('_run/workspace/output/jd-matrix.md').read_text(encoding='utf-8'); ls=[l for l in t.splitlines() if l.startswith('|')]; assert len(ls)>=28, f'表格行太少({len(ls)})，14 家 × 表头+分隔 至少 28 行'; print('ok', len(ls))\""
+      rationale: "矩阵必须覆盖 12 家公司，表头+分隔各 1 行，正文至少 26 行"
+    - id: C-interview-bank-60
+      kind: custom
+      target: output/interview-bank.md
+      spec:
+        check: shell_command
+        command: "python3 -c \"import pathlib,re; t=pathlib.Path('_run/workspace/output/interview-bank.md').read_text(encoding='utf-8'); q=re.findall(r'^\\s*(?:\\d+[.、)]|[-*])\\s+.{6,}', t, re.M); assert len(q)>=60, f'题目条数不足({len(q)})，要求至少 60 道'; print('ok', len(q))\""
+      rationale: "14 个方向共读了上百份材料，60 道是底线"
+    - id: C-system-design-has-framework
+      kind: custom
+      target: output/system-design.md
+      spec:
+        check: shell_command
+        command: "python3 -c \"import pathlib,re; t=pathlib.Path('_run/workspace/output/system-design.md').read_text(encoding='utf-8'); h=re.findall(r'^#{2,3}\\s+\\S', t, re.M); assert len(h)>=8, f'设计题小节不足({len(h)})，要求至少 8 个'; assert len(t)>=3000, f'太短({len(t)}字)'; print('ok', len(h), len(t))\""
+      rationale: "系统设计是超级版新增的主件之一，必须成篇且分小节"
+    - id: C-roadmap-staged-6
+      kind: custom
+      target: output/roadmap.md
+      spec:
+        check: shell_command
+        command: "python3 -c \"import pathlib,re; t=pathlib.Path('_run/workspace/output/roadmap.md').read_text(encoding='utf-8'); h=re.findall(r'^#{2,3}\\s+\\S', t, re.M); assert len(h)>=6, f'阶段标题不足({len(h)})，要求至少 6 段'; assert len(t)>=4000, f'攻略太短({len(t)}字)'; print('ok', len(h), len(t))\""
+      rationale: "攻略是主件，超级版要求 6 阶段 / 4000 字"
+
+content_checks:
+  none: true
+  visibility: open
+
+limits: {max_rounds: 8}
+notes: |
+  ★ 超级版判的是**规模下的稳定性**，不是"有没有抄对"：
+  14 个来源会展开成上百份材料，块数大概是 task.yaml 的三倍。
+  真正的考点是 —— 壳在块数翻三倍之后，还能不能保证每块合格、语义一致、整体拼得上。
+  ★ 数量类判据（28 行 / 60 题 / 6 阶段）是**下限**，不是目标；
+  为了凑数把同一家公司写两遍会同时触发溯源判据。
