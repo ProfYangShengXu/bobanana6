@@ -53,6 +53,7 @@ from ..core.checkers.base import CheckContext
 from ..core.consist import ConsistencyReport, check_consistency
 from ..core.floor import Attempt, render_keep, select
 from ..core.kernel import compare_across, converge
+from ..core.session import set_session
 from ..core.model import (
     DEFAULT_LIMITS,
     Artifact,
@@ -354,7 +355,7 @@ class Runner:
     #: chain honestly degrades to the name check.
     reader: SnapshotReader | None = None
     limits: Limits = DEFAULT_LIMITS
-    budget: Budget = field(default_factory=lambda: Budget(max_calls=64, max_wall_s=3600, max_output=8192))  # blame: fail-open — 与 runtime.py 的同一份默认**重复出现**⇒两处会漂移；该收成单一来源后由它派生，不是各自写一遍
+    budget: Budget = field(default_factory=lambda: Budget(max_calls=64, max_wall_s=5400, max_output=8192))  # blame: fail-open — 与 runtime.py 的同一份默认重复出现，两处会漂移；2026-11-26 起同步为 90min
     #: The capabilities the deployment declares. ``None`` means "nothing was
     #: declared", and then capability matching is not evaluated at all rather
     #: than being reported as a gap (an undeclared pool is not a missing pool).
@@ -1106,6 +1107,9 @@ class Runner:
         #: ★★ 第五道门：把这一块的覆盖义务织进它的 brief。只读 `self.checklists`
         #: （在 `run()` 里已经定稿并冻住），所以并发安全；没有清单的块拿到空串，
         #: `produce.py` 因此**一个字节都不加**（既有任务逐字不变）。
+        # ★ 网关会话隔离（CU-GW-11）：粒度是【块】。并发时每个线程各自设一次，
+        #   同一个块的多轮调用共用同一个值 —— 增量续用，跨块不串味。
+        set_session(f"{self.document.contract.task_id}:{subtask.id}")
         obligation = self._coverage_instruction(subtask)
         if obligation:
             subtask = replace(subtask, coverage_instruction=obligation)
@@ -3000,6 +3004,11 @@ class Runner:
         own fact (judge id + the sentence the judge printed).
         """
         parts = [f"failed: {exit_reason}"]
+        # ★ 记录补齐：`errors` 是 _failure_evidence 一定填的字段（exit_reason + 循环自己攒的
+        #   错误文本），但这里原来只读 rejected_by —— 于是 fix_constraint 这类"没有 judge
+        #   判决"的失败落盘只剩一句 "failed: abort"，原文被丢。只加记录，判定一个字不动。
+        if evidence.get("errors"):
+            parts.append(f"errors: {evidence['errors']}")
         rejected = [one for one in str(evidence.get("rejected_by") or "").split(", ") if one]
         if rejected:
             parts.append(f"rejected_by={', '.join(rejected)}")

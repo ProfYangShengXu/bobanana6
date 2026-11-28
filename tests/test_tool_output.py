@@ -135,7 +135,8 @@ def test_defaults_are_the_ones_the_offline_estimate_supports() -> None:
         DEFAULT_HEAD_CHARS,
         DEFAULT_TAIL_CHARS,
     )
-    assert (DEFAULT_MAX_CHARS, DEFAULT_HEAD_CHARS, DEFAULT_TAIL_CHARS) == (4000, 800, 800)
+    # 2026-11-26：对齐 pi 的单条上限（50 KB），旧值 4000 会把一次 200 行 read 砍成头尾各 800
+    assert (DEFAULT_MAX_CHARS, DEFAULT_HEAD_CHARS, DEFAULT_TAIL_CHARS) == (50 * 1024, 42 * 1024, 8 * 1024)
 
 
 def test_policy_refuses_a_window_that_could_overlap_or_invert() -> None:
@@ -198,7 +199,7 @@ def test_page_refuses_content_that_does_not_need_paging() -> None:
 
 
 def test_over_threshold_return_is_paged_with_a_readable_pointer(tmp_path: Path) -> None:
-    content = "0123456789" * 900  # 9000 chars
+    content = ("0123456789" * 9000)[: DEFAULT_MAX_CHARS + 1000]  # 刚过阈值
     result, log = _run_tool_round(tmp_path, [content], [_read_call()])
     rows = _tool_rows(result)
     assert len(rows) == 1
@@ -219,11 +220,11 @@ def test_over_threshold_return_is_paged_with_a_readable_pointer(tmp_path: Path) 
     assert len(truncations) == 1
     assert truncations[0].ok is True
     assert truncations[0].detail["full_path"] == relative
-    assert truncations[0].detail["omitted_chars"] == len(content) - 1600
+    assert truncations[0].detail["omitted_chars"] == len(content) - (DEFAULT_HEAD_CHARS + DEFAULT_TAIL_CHARS)
 
 
 def test_reverse_under_threshold_is_byte_identical_and_spills_nothing(tmp_path: Path) -> None:
-    content = "x" * 3999  # one char under the default threshold
+    content = "x" * (DEFAULT_MAX_CHARS - 1)  # one char under the default threshold
     result, log = _run_tool_round(tmp_path, [content], [_read_call()])
     rows = _tool_rows(result)
     assert rows[0]["content"] == content
@@ -253,7 +254,7 @@ def test_a_parallel_batch_goes_through_the_same_rule_for_every_tool(tmp_path: Pa
         ToolCall(call_id="c2", name="shell.run", effect="write"),
         ToolCall(call_id="c3", name="task.upstream"),
     ]
-    contents = ["a" * 5000, "b" * 10, "c" * 6000]
+    contents = ["a" * (DEFAULT_MAX_CHARS + 1000), "b" * 10, "c" * (DEFAULT_MAX_CHARS + 2000)]
     result, log = _run_tool_round(tmp_path, contents, calls)
     rows = _tool_rows(result)
     assert [row["tool_call_id"] for row in rows] == ["c1", "c2", "c3"]
@@ -264,11 +265,12 @@ def test_a_parallel_batch_goes_through_the_same_rule_for_every_tool(tmp_path: Pa
     # the two spilled files are distinct and each holds its own full text
     paths = [tmp_path / "ws" / row.detail["full_path"] for row in log.of_kind("truncate")]
     assert len(set(paths)) == 2
-    assert [p.read_text(encoding="utf-8") for p in paths] == ["a" * 5000, "c" * 6000]
+    assert [p.read_text(encoding="utf-8") for p in paths] == [
+        "a" * (DEFAULT_MAX_CHARS + 1000), "c" * (DEFAULT_MAX_CHARS + 2000)]
 
 
 def test_no_spill_target_means_no_paging_and_the_event_says_so(tmp_path: Path) -> None:
-    content = "x" * 9000
+    content = "x" * (DEFAULT_MAX_CHARS + 1000)
     _result, log = _run_tool_round(tmp_path, [content], [_read_call()], make_workspace=False)
     assert log.of_kind("truncate")[0].ok is False
     assert "could not be written" in log.of_kind("truncate")[0].detail["reason"]
@@ -276,7 +278,7 @@ def test_no_spill_target_means_no_paging_and_the_event_says_so(tmp_path: Path) -
 
 def test_a_failed_spill_keeps_the_full_content(tmp_path: Path) -> None:
     """★ 落盘失败 ⇒ 宁可不换页，绝不留下"截了却取不回"。"""
-    content = "x" * 9000
+    content = "x" * (DEFAULT_MAX_CHARS + 1000)
 
     def broken_spill(_call_id: str, _text: str) -> str:
         return ""
@@ -351,7 +353,7 @@ def test_the_spill_area_is_the_already_ignored_one(tmp_path: Path) -> None:
 # --------------------------------------------------------------------------- #
 
 
-@pytest.mark.parametrize("size", [1, 3999, 4000, 4001, 120_000, 1_000_000])
+@pytest.mark.parametrize("size", [1, DEFAULT_MAX_CHARS - 1, DEFAULT_MAX_CHARS, DEFAULT_MAX_CHARS + 1, 120_000, 1_000_000])
 def test_scale_is_handled_the_same_way(tmp_path: Path, size: int) -> None:
     content = "s" * size
     result, log = _run_tool_round(tmp_path, [content], [_read_call()])
@@ -370,7 +372,7 @@ def test_scale_is_handled_the_same_way(tmp_path: Path, size: int) -> None:
     [
         json.dumps({"rows": [{"a": i, "b": f"v{i}"} for i in range(2000)]}),  # structured data
         "\n".join(f"line {i}: " + "x" * 40 for i in range(2000)),  # text/log
-        "SELECT " + "col, " * 4000 + "1",  # one very long single line
+        "SELECT " + "col, " * (DEFAULT_MAX_CHARS // 5 + 100) + "1",  # one very long single line
     ],
 )
 def test_domains_share_the_same_rule(tmp_path: Path, content: str) -> None:
@@ -389,7 +391,7 @@ def test_block_types_share_the_same_rule(tmp_path: Path, role_profile: str) -> N
         "write": ToolCall(call_id="c1", name="files.write", effect="write"),
         "human-adjacent": ToolCall(call_id="c1", name="task.contract"),
     }[role_profile]
-    result, _log = _run_tool_round(tmp_path, ["z" * 9000], [call])
+    result, _log = _run_tool_round(tmp_path, ["z" * (DEFAULT_MAX_CHARS + 1000)], [call])
     assert "tool output paged" in _tool_rows(result)[0]["content"]
 
 

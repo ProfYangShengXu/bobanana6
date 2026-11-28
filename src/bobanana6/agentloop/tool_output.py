@@ -48,9 +48,12 @@ __all__ = [
 #: ★ Defaults come from the offline estimate over the ``qwen4b6`` archives
 #: (4000 chars pages ~83% off the single-turn peak, not just 41% of the total).
 #: They are the *fallback*; the environment overrides them (see ``from_env``).
-DEFAULT_MAX_CHARS = 4000
-DEFAULT_HEAD_CHARS = 800
-DEFAULT_TAIL_CHARS = 800
+#: ★ 2026-11-26 对齐 pi（pi.dev coding agent）的实测参数：单条工具返回上限 50 KB，
+#: 超过才截。旧值 4000 字符意味着一次 200 行的 `read`（约 8.7 KB）必然被砍成头尾各 800,
+#: 现场实测因此产生 6 次/块的换页，模型反复翻页后放弃落盘。
+DEFAULT_MAX_CHARS = 50 * 1024
+DEFAULT_HEAD_CHARS = 42 * 1024
+DEFAULT_TAIL_CHARS = 8 * 1024
 
 #: ★ Scoped name with an explicit unit, following the same discipline as
 #: ``BOBANANA6_TIMEOUT_S`` / ``BASH_MAX_OUTPUT_LENGTH``. Never a bare ``_MAX``.
@@ -109,11 +112,14 @@ class ToolOutputPolicy:
     def from_env(cls, environ: Mapping[str, str] | None = None) -> ToolOutputPolicy:  # blame: whitelist — None = 读进程环境（生产路径）；测试传显式映射，方向不需要另判
         """Read the three knobs from the environment (defaults when unset/empty)."""
         values = os.environ if environ is None else environ
-        return cls(
-            max_chars=_env_int(values, ENV_MAX_CHARS, DEFAULT_MAX_CHARS),
-            head_chars=_env_int(values, ENV_HEAD_CHARS, DEFAULT_HEAD_CHARS),
-            tail_chars=_env_int(values, ENV_TAIL_CHARS, DEFAULT_TAIL_CHARS),
-        )
+        mx = _env_int(values, ENV_MAX_CHARS, DEFAULT_MAX_CHARS)
+        # ★ 2026-11-26：head/tail 的**缺省值随 max 走**（84% / 余数），不再各自写死。
+        #   现场事故：`.bb6_bridge.env` 把 max 钉成 3200，而 head/tail 用了新的 43008/8192，
+        #   构造时就撞「head+tail<=max」的守卫，整块 5 秒内必挂 —— 这是个只有真跑才看得见的坑。
+        head_default = min(DEFAULT_HEAD_CHARS, max(1, int(mx * 0.84)))
+        head = _env_int(values, ENV_HEAD_CHARS, head_default)
+        tail = _env_int(values, ENV_TAIL_CHARS, max(1, mx - head))
+        return cls(max_chars=mx, head_chars=head, tail_chars=tail)
 
 
 @dataclass(frozen=True)

@@ -1,16 +1,26 @@
 # 单批 AOCI 作者化契约（bb6 自举用；由 tools/aoci_selfhost.py 按批渲染占位符）。
 #
 # 占位符：__N__ 批次号 / __K__ 本 chunk 文件数 / __MATERIALS__ / __PY__ / __CHECK__
-#         __BATCH__ / __ONLY__ / __TAGS__。
+#         __BATCH__ / __ONLY__ / __TAGS__ / __FRAME__ / __REFS__。
 #
 # 一致性：entries 就是答案 rows（候选），E-schema 读的是**答案自己带的 files payload**
 # （`files: {"entries.json": "<entries JSON 字符串>"}`），不是模型另外去写的文件。
 task_id: aoci-batch-__N__
 goal: |
-  读 sources 里的 materials（本 chunk 的 __K__ 个源文件），为每个文件写一条 AOCI Entry（zh-CN）。
+  先读 sources 里的 frame 与参考快照（grammar / rules / examples），再读 materials
+  （本 chunk 的 __K__ 个源文件），为每个文件写一条 AOCI Entry（zh-CN）。
   Entry 作为答案的 rows 交回来；同时把同一份 entries JSON 放进答案的 files payload，
   供 E-schema 做确定性检查。不调用写文件工具、不改源码。
 version: 1
+
+reference:
+  # 执行块要引 frame：读块给的 frame.json 是任务理解的唯一来源。
+  # `render_contract` 把这些 reference 展开进 bb6 的 sources（解析器顶层键是闭集，
+  # 所以 reference 只存在于 selfhost 模板层，渲染后的 task.yaml 里是 sources）。
+  - {ref: frame, locator: __FRAME__}
+  - {ref: grammar, locator: __REFS__/entry-grammar.md}
+  - {ref: rules, locator: __REFS__/rules.md}
+  - {ref: examples, locator: __REFS__/examples.md}
 
 sources:
   - {ref: materials, locator: __MATERIALS__}
@@ -32,9 +42,12 @@ constraints:
 limits: {max_rounds: 4}
 
 notes: |
-  只做两步：
-  ① sources.read {ref:"materials", offset:0, limit:1000} —— 一次读完整份素材；
-  ② 直接回答下面的 JSON（不要调用 files.write/shell/files.read/check.local，不要用 final 包裹）。
+  先读参考，再写条目；顺序不要反。
+  ① 读 frame（__FRAME__）：确认这次任务做什么、交付什么形态、判定口径写在哪份文件的哪一节。
+  ② 读 grammar（__REFS__/entry-grammar.md）与 rules / examples：标签表、E 档、字段格式以它们为准。
+     sources.read 可以反复读、分段读、grep，不设次数上限（只计 budget）。
+  ③ 读 materials（本 chunk 的 __K__ 个源文件与 tags）。
+  ④ 直接回答下面的 JSON（不要调用 files.write/shell/files.read/check.local，不要用 final 包裹）。
 
   答案形状（ref 固定 "materials"）：
   {"ref": "materials",
@@ -42,14 +55,14 @@ notes: |
                {"name":"source_sha256","dtype":"str"},{"name":"entry","dtype":"str"}],
    "rows": [
      {"object_ref":"code:<path>", "path":"<path>", "source_sha256":"<素材里的 sha>",
-      "entry":"<path>[<tags>]: F:<职责≤160字> | R:<code:路径 或 -> | A:<符号 或 -> | S:<防错事实>"}
+      "entry":"<path>[<tags>]: F:<职责> | R:<code:路径 或 -> | A:<符号 或 -> | S:<防错事实>"}
    ],
    "files": {"entries.json": "<把 {\"entries\":[{\"path\":\"<path>\",\"entry\":\"<同一条 Entry>\"}]} 序列化成的字符串>"},
    "done": true}
 
   ★ rows 每个文件恰好一行；object_ref / path / source_sha256 从素材逐字抄；entry 是完整单行。
-  ★ tags 用素材里给每个文件的 tags（不要自己改字母）。
+  ★ tags 用素材里给每个文件的 tags（E 已按源码行数算好，不要自己改字母）。
   ★ files 的值必须是**字符串**（entries JSON 再转义一次），不是对象；它的 entries[].path/entry
     必须与 rows 一致。
-  ★ F 写职责/契约，不写函数清单，不出现“它/该/上述”；R 最多 8 项；S 在 C>=7 时不许为 -；
-    字段里不要出现竖线 |。
+  ★ 形式（分隔符、字段上限、是否允许 -）以 grammar 与 check_entries 为准 ——
+    本契约不再抄第二份配额。判分器超长会按句子边界收短并记一条 normalized。

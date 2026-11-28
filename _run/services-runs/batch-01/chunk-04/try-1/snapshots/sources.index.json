@@ -1,0 +1,37 @@
+{
+  "examples": {
+    "backend": "",
+    "body": "545737fbe513bb3c5515f1061969fbbd.md",
+    "captured_at": "2026-11-25T14:57:02.038862+08:00",
+    "degraded": "False",
+    "source_kind": "file"
+  },
+  "frame": {
+    "backend": "",
+    "body": "0fb9d68828ea9cfaaa6eb29126ef7810.json",
+    "captured_at": "2026-11-25T14:57:02.038862+08:00",
+    "degraded": "False",
+    "source_kind": "file"
+  },
+  "grammar": {
+    "backend": "",
+    "body": "5ccd06dd2198435423141174e4f3eaed.md",
+    "captured_at": "2026-11-25T14:57:02.038862+08:00",
+    "degraded": "False",
+    "source_kind": "file"
+  },
+  "materials": {
+    "backend": "",
+    "body": "ffc70855e4e9322fe5e4817d50d0eef4.txt",
+    "captured_at": "2026-11-25T14:57:02.038862+08:00",
+    "degraded": "False",
+    "source_kind": "file"
+  },
+  "rules": {
+    "backend": "",
+    "body": "81a96301c56b3bed7ed32dd796107cee.md",
+    "captured_at": "2026-11-25T14:57:02.038862+08:00",
+    "degraded": "False",
+    "source_kind": "file"
+  }
+}

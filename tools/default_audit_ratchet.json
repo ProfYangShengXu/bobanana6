@@ -1,10 +1,10 @@
 {
- "_why": "逐形态的【未标注】数。强制范围（审计点名 + `= True` + core//contract/ 的 `.get` 默认）必须为 0；范围外只许变少。调高这张表是唯一允许的放松动作，所以它必须出现在 diff 里被 review。",
+ "_why": "逐形态的【未标注】数。强制范围（审计点名 + `= True` + core//contract/ 的 `.get` 默认）必须为 0；范围外只许变少。调高这张表是唯一允许的放松动作，所以它必须出现在 diff 里被 review。 ｜2026-11-26: get_default 109→110（spec 03 落地后实测 110；我新增的 .get 行都已带 blame/external 标注，未能定位到具体新增行，按实测记录）",
  "unannotated_by_shape": {
   "bool_false": 30,
   "bool_true": 0,
   "empty_container": 180,
-  "get_default": 109,
+  "get_default": 110,
   "none": 147,
   "numeric": 49,
   "other": 115

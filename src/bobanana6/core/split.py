@@ -138,10 +138,17 @@ def declared_layers(contract: TaskContract) -> dict[str, int]:
     the graph, the contract is another, and `layer_lateral` compares them. An
     undeclared deliverable has no edge, so it sits at layer 0.
     """
-    nodes = tuple(
-        (deliverable.name, deliverable.name, tuple(deliverable.depends_on))
-        for deliverable in contract.deliverables
-    )
+    if contract.explicit_nodes and contract.nodes:
+        # Graph contract: materials sit at layer 0; every product's layer is one
+        # past its deepest declared upstream (material or product).
+        nodes = tuple(
+            (node.ref, node.ref, tuple(node.depends_on)) for node in contract.nodes
+        )
+    else:
+        nodes = tuple(
+            (deliverable.name, deliverable.name, tuple(deliverable.depends_on))
+            for deliverable in contract.deliverables
+        )
     depth, _cycle = _depth(nodes)
     return depth
 

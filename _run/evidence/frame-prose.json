@@ -1,0 +1,1 @@
+{"understanding": "这次要按 grammar 写条目，F≤160、E 四档、A/B 字母表都在 grammar 里；交付 entries.json，判定口径在 contracts/aoci-batch.yaml 与 tools/check_entries.py。", "sources": [{"ref": "grammar", "locator": "/mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/aoci.meta.txt", "purpose": "写条目时对照字段配额与标签表"}], "risks": ["E 字母容易按印象写"], "open_questions": []}

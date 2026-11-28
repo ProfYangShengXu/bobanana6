@@ -1,0 +1,62 @@
+# 通用读块（recon）契约模板 —— 任务无关。
+#
+# 由 tools/aoci_selfhost.py 渲染；占位符：参考来源列表 / 帧路径 / 解释器 / 校验器。
+#
+# 这个契约只要求两样东西：任务全局理解 + 后续要读的文件地址。
+# 字段配额、E 档边界、标签字典属于具体任务的契约与校验器，不许写进 frame。
+task_id: recon-frame
+goal: |
+  读 sources 列出的参考快照与候选摘要，产出一份【任务无关】的 frame：
+  这次要做什么、交付什么形态、判定口径写在哪份文件的哪一节；
+  以及执行块还要读哪些文件（frame.sources，每条 ref/locator/purpose）。
+  不要写字段长度、枚举表、标签字典或任何任务判据 —— 那些属于契约和校验器。
+version: 1
+
+sources:
+  - {ref: grammar, locator: "_run/ref/entry-grammar.md"}
+  - {ref: rules, locator: "_run/ref/rules.md"}
+  - {ref: examples, locator: "_run/ref/examples.md"}
+  - {ref: candidates, locator: "_run/recon-candidates.txt"}
+
+deliverables:
+  - name: frame
+    schema: {frame_json: str}
+
+constraints:
+  hard:
+    - id: frame-schema
+      kind: execution
+      target: frame
+      spec:
+        command: "/root/harborvenv/bin/python /mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/tools/check_frame.py --frame frame.json --structural-only"
+        expect_stdout: FRAME_OK
+      rationale: "frame 只校验通用结构（四键、理解长度、来源可定位）；任务判据归契约与校验器"
+
+limits: {max_rounds: 4}
+
+notes: |
+  读块对读完全自由：sources.read 可以反复读、分段读、grep，不设次数上限（只计 budget）。
+  读够之后再回答，不要凭转述猜。
+
+  ① 读 grammar / rules / examples 与候选摘要；
+  ② 把 frame 序列化成一个 JSON 字符串，放进下面的 rows 和 files payload；
+  ③ 直接回答下面的 JSON（不要调用 files.write/shell/files.read/check.local，不要用 final 包裹）。
+
+  frame 只有四个键：
+  {"understanding": ">=80 字：这次做什么、交付什么形态、判定口径在哪份文件的哪一节",
+   "sources": [{"ref": "...", "locator": "<绝对路径>", "purpose": "后面哪一步用它"}],
+   "risks": ["可选：已知会踩的坑"],
+   "open_questions": []}
+
+  ★ understanding 必须来自你读到的文件，不是候选清单的转述。
+  ★ sources 的 locator 直接抄 sources 里给的路径（绝对路径），purpose 说清执行块拿它做什么。
+  ★ open_questions 只放真正未决的事（契约矛盾 / 来源不存在 / 判据无法判定）；
+    不是"我不想做"。非空 ⇒ 整批停。
+  ★ 不要新增第五个键（limits / tag_rules / schema 之类出现即判 overfit）。
+
+  答案形状（ref 固定 "candidates"，frame_json 是一个**字符串**）：
+  {"ref": "candidates",
+   "columns": [{"name":"frame_json","dtype":"str"}],
+   "rows": [{"frame_json":"<四键对象的 JSON 字符串>"}],
+   "files": {"frame.json": "<与 frame_json 完全相同的字符串>"},
+   "done": true}

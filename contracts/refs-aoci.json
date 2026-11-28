@@ -1,0 +1,8 @@
+{
+  "root": "..",
+  "refs": [
+    {"ref": "grammar", "source": "aoci.meta.txt", "target": "entry-grammar.md"},
+    {"ref": "rules", "source": "docs/aoci-entries/ENTRIES.md", "target": "rules.md"},
+    {"ref": "examples", "source": "docs/aoci-entries/EXAMPLES.md", "target": "examples.md"}
+  ]
+}

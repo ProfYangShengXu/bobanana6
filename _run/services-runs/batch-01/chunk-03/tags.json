@@ -1,0 +1,6 @@
+{
+  "src/bobanana6/services/bridge_call.py": "MG7S",
+  "src/bobanana6/services/escalation.py": "MG7M",
+  "src/bobanana6/services/textops.py": "MG7S",
+  "src/bobanana6/services/traces.py": "MG7M"
+}

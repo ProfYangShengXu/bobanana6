@@ -30,7 +30,7 @@ __all__ = [
 ]
 
 #: 装配层自己用、**不需要**到达模型的契约字段（不是"没地方放"，是"模型不该读"）。
-INTERNAL_FIELDS: frozenset[str] = frozenset({"task_id", "sources_share_state"})
+INTERNAL_FIELDS: frozenset[str] = frozenset({"task_id", "sources_share_state", "explicit_nodes"})
 
 #: 真实该到达模型的字段 —— 谁把它们塞进 `INTERNAL_FIELDS`，就是白名单变垃圾桶。
 MODEL_VISIBLE_FIELDS: frozenset[str] = frozenset({"goal", "deliverables", "sources", "notes"})
@@ -41,6 +41,9 @@ CONTRACT_TO_BRIEF: dict[str, str] = {
     "deliverables": "subtask",
     "sources": "authorized_sources",
     "notes": "notes",
+    # R8: the nodes themselves are the graph; what reaches the brief is each
+    # consuming node's short desc under `usage_notes`.
+    "nodes": "usage_notes",
 }
 
 #: `produce.py::prompt()` 可能产出的 brief 键（本模块只用来回答"字段有没有地方放"）。
@@ -65,6 +68,7 @@ BRIEF_KEYS: frozenset[str] = frozenset(
         "source_trust",
         "statement",
         "subtask",
+        "usage_notes",
         "task",
         "upstream",
         "what_this_task_is",

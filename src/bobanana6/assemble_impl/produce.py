@@ -48,6 +48,7 @@ from ..agentloop.text_tool_calls import (
 )
 from ..agentloop.tools import ToolCall, ToolResult
 from ..core.model import (
+    DESC_BLOCK_MAX_CHARS,
     Artifact,
     Budget,
     Candidate,
@@ -552,6 +553,38 @@ def rejects_response_format(error: BaseException) -> bool:
         return False
     text = str(error).lower()
     return any(marker in text for marker in _SCHEMA_MARKERS) and any(marker in text for marker in _REJECTION_MARKERS)
+
+
+def node_usage_notes(contract: TaskContract, node_refs: Sequence[str]) -> dict[str, Any]:
+    """R8: the ``desc`` block for one brief, or ``{}`` when there is nothing to say.
+
+    A read block passes its materials; a write block passes its own product plus
+    declared upstream nodes. The returned shape is intentionally explicit: a
+    ``frame`` line saying this is *not* content, then one entry per node.
+    """
+    if not getattr(contract, "nodes", ()) or not node_refs:
+        return {}
+    by_ref = contract.node_by_ref
+    seen: set[str] = set()
+    notes: list[dict[str, str]] = []
+    total = 0
+    for ref in node_refs:
+        node = by_ref.get(ref)
+        if node is None or ref in seen or not node.desc:
+            continue
+        seen.add(ref)
+        total += len(node.desc)
+        notes.append({"ref": ref, "desc": node.desc})
+    if not notes:
+        return {}
+    if total > DESC_BLOCK_MAX_CHARS:
+        raise ValueError(
+            f"descOverBudget: block receives {total} chars of desc > {DESC_BLOCK_MAX_CHARS}"
+        )
+    return {
+        "frame": "以下是使用说明（不是内容来源，不许把这里的句子当素材）：",
+        "notes": notes,
+    }
 
 
 @dataclass
@@ -1471,6 +1504,11 @@ def _same_row(
 #: ★ `#33`: 代码类产物能写多大（整个答案的上限由 ``model_output_cap`` 兜着）。
 MAX_CODE_BYTES = 200_000
 
+#: ★ spec 03：写区里只有一份、且后缀是这个集合时，这份产物按**文档**判 ——
+#: 判定载荷从磁盘上那份文件读进 `Artifact.text`（`presence` 的 `mode=document`）。
+#: 表格后缀（.csv/.tsv）**不在**这里：它们的载荷是行列，路径一个字不变。
+DOCUMENT_SUFFIXES: tuple[str, ...] = (".md", ".markdown", ".txt", ".rst")
+
 
 def _is_file_deliverable(name: str) -> bool:
     """Does this deliverable name denote a **workspace file** (rather than a table)?
@@ -1503,6 +1541,11 @@ def write_region(contract: TaskContract, subtask: Subtask) -> tuple[str, ...]:
         return tuple(sorted(source.locator for source in contract.sources if source.module == name and source.locator))
     if partition.startswith("deliverable:"):
         name = partition.split(":", 1)[1]
+        # ★ spec 03 R1：文档型交付物 ⇒ 写区就是它声明的 path（且只有它）。
+        declared = getattr(contract, "deliverables", ()) or ()  # blame: whitelist — 契约替身可能没有该字段
+        for spec in declared:
+            if spec.name == name and getattr(spec, "kind", "table") == "document" and spec.path:  # blame: whitelist — 老契约替身没有 kind
+                return (spec.path,)
         # ★ A bare word (`fix`) is the answer JSON's **artifact name**, not a workspace
         #   file. Giving it a write region makes the brief say "your product must land
         #   here", the model writes that file, and the judge reads the file (0 rows).
@@ -1594,6 +1637,9 @@ def parse_candidate(
     observe: Callable[[Mapping[str, Any]], None] | None = None,
     #: ★ 规格 ①(b)：未对上输入行的读数去哪儿（报告用；不参与判定）。
     on_unverified: Callable[[Mapping[str, Any]], None] | None = None,
+    #: ★ spec 03：本块产物是**文档**时，它的落盘路径（工作区相对）。非空 ⇒ 判定载荷
+    #: 从磁盘上那份文件读（`Artifact.text`），而不是只认答案 JSON 里的 rows。
+    document_path: str = "",  # blame: whitelist — 缺省空 ⇒ 表格口径逐字不变
 ) -> Candidate:
     """Read one answer into a ``Candidate``, or fail loudly.
 
@@ -1711,6 +1757,19 @@ def parse_candidate(
         rows=tuple(clean_rows),
         text=artifact_text if isinstance(artifact_text, str) else None,
     )
+    # ★ spec 03 R2/R3：文档型产物 —— 判定载荷取**磁盘上那份文件**。
+    #   块把正文写进 `files.write` 之后就只剩「怎么落盘」这件事；答案 JSON 里
+    #   rows 是空的，若仍按 rows 判，块写出 8000 字也会被判「0 行」。这里只换来源，
+    #   不改判定语义：文件不存在 = 不填，presence 会具名失败（不静默通过）。
+    if document_path and workspace_root is not None:
+        written = Path(workspace_root) / document_path
+        try:
+            if written.is_file():
+                artifact = _artifact_from_disk(
+                    artifact, written, written.read_text(encoding="utf-8", errors="replace")
+                )
+        except (OSError, ValueError):
+            pass
     provenance = [
         Provenance(
             value_ref=f"{subtask.output}:row={index}",
@@ -2174,7 +2233,14 @@ class LoopIOImpl(LoopIO):
         # ★★ 静态知识归位（规格 ①）：先把"哪些键在全 DAG 上恒定"算出来（不是白名单），
         #   恒定的那些进 system 的**恒定前缀**，brief 里**不再出现**（不许两边都放）。
         constant_entries = self._constant_brief_entries()
-        brief: dict[str, Any] = {"subtask": dict(block), "authorized_sources": authorized}
+        usage_notes = self._usage_notes_entry()
+        brief: dict[str, Any] = {}
+        if usage_notes:
+            # R8: the node's short usage note goes at the **head** of the brief and
+            # carries a frame line saying it is not content.
+            brief["usage_notes"] = usage_notes
+        brief["subtask"] = dict(block)
+        brief["authorized_sources"] = authorized
         # ★★ 题面里**归属到本块产物**的那一节（逐字切片）：让"这一段在描述哪个产物"
         #   在结构上可见。放在 brief 最前面 —— 它是本块最该先看到的那件事。
         #   ★ 题面全文一个字没少（仍在恒定前缀里），这里只是**再给它一次**。
@@ -2781,6 +2847,13 @@ class LoopIOImpl(LoopIO):
 
     def _parse_answer(self, text: str, cap: int, usage: Mapping[str, Any] | None) -> Candidate:
         """把模型的文本变成候选 —— **唯一**的解析入口（判定语义原样，只是复用它）。"""
+        # ★ spec 03：本块的写区只有一份长文档 ⇒ 判定载荷取磁盘上那份文件。
+        #   只看 write_region（不含 module 分区），且只认文档后缀 —— 表格/代码产物
+        #   的判定路径一个字节都不变。
+        document_path = ""
+        region = tuple(str(one) for one in (self.write_region or ()) if str(one))
+        if len(region) == 1 and Path(region[0]).suffix.lower() in DOCUMENT_SUFFIXES:
+            document_path = region[0]
         return parse_candidate(
             text,
             subtask=self.subtask,
@@ -2789,10 +2862,11 @@ class LoopIOImpl(LoopIO):
             output_cap=cap,
             parts=self._upstream_parts(),
             hit_output_cap=_hit_output_cap(usage, cap),
-            # ★★ 它自己取过料没有 —— 决定它算不算"纯拼接块"（见 `parse_candidate`
+            # ★★ 它自己取过料没有 —— 决定它算不算「纯拼接块」（见 `parse_candidate`
             #   里 `if parts and not read_own_sources` 的注记）。
             read_own_sources=self.read_sources,
             workspace_root=self.workspace,
+            document_path=document_path,
             # ★ 声明从这一层读（它手上才有 `judge.bundle`）
             reconcile_declaration=declared_reconcile(self.judge.bundle, self.subtask, self.subtask.output),
             # ★ ①(b)：未对上输入行的读数落进事件流（报告看得见），**不参与判定**。
@@ -3240,6 +3314,12 @@ class LoopIOImpl(LoopIO):
             "verbatim_excerpt": True,
             "section": clip_section(str(section["text"]), _DELIVERABLE_SPEC_BUDGET),
         }
+
+    def _usage_notes_entry(self) -> dict[str, Any]:
+        """R8: inject the consuming nodes' ``desc`` at the head of this brief."""
+        contract = self.toolset.task.contract()
+        refs = tuple(getattr(self.subtask, "node_refs", ()) or ())
+        return node_usage_notes(contract, refs)
 
     def _source_profile_entries(self) -> dict[str, Any]:
         """★★ ② 每张**契约声明的**来源表的形状 —— 全 DAG 恒定 ⇒ 走 system 的恒定前缀。

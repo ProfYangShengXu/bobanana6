@@ -1,0 +1,20 @@
+{
+  "entries": [
+    {
+      "path": "src/bobanana6/services/artifacts.py",
+      "entry": "src/bobanana6/services/artifacts.py[MG7M]: F:Git-backed 产物溯源：每个块跑完 = 一个 commit，作者 = 块 id，用真 git 仓库而非自造痕迹格式 | R:code:src/bobanana6/services/trace_record.py | A:- | S:自造协议有 bootstrap 问题——模型不认，还得再教它；git 的数据模型本就适合追状态、时间旅行、存大量小数据"
+    },
+    {
+      "path": "src/bobanana6/services/command_guard.py",
+      "entry": "src/bobanana6/services/command_guard.py[MG7M]: F:拦截 shell.run 里的内联解释器脚本，强制先落盘成文件再执行（高精度/低召回，只拒无歧义的内联脚本） | R:code:src/bobanana6/services/rejections.py | A:- | S:实测某轮 32 次 shell.run 中 14 次是 python3 heredoc：程序没落盘就每轮整体重写，files.patch 从未被调用；ls/cat/python3 script.py/短 python3 -c 不在拦截范围"
+    },
+    {
+      "path": "src/bobanana6/services/rejections.py",
+      "entry": "src/bobanana6/services/rejections.py[MG7S]: F:拒绝文案的单一渲染器：模型可见文案统一为「发生了什么/下一步/例子」固定三段，错误码 code 一律不改 | R:- | A:RENDERED_CODES | S:同仓原有五种拒绝风格，四种只说不行的原因不指下一步；判据要求 5 个 code 各触发一次且文案同含「下一步：」「例子：」，下一步须动词开头带具体对象，空话判红"
+    },
+    {
+      "path": "src/bobanana6/services/trace_record.py",
+      "entry": "src/bobanana6/services/trace_record.py[MG7L]: F:现场记录层：append-only 事件流写入 <workspace>/.bb6/trace/events.jsonl，事件溯源+request/context 留档+call/result 成对+压缩留痕（结构借 dsh 会话存储，不抄代码） | R:code:src/bobanana6/services/artifacts.py | A:close_if_open | S:每条记录一次 os.write(O_APPEND)，从不回写已完成行，拷贝失败时返回 None 而非抛错，close 可在 finally 里幂等跑两次"
+    }
+  ]
+}

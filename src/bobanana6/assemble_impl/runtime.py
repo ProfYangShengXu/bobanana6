@@ -311,7 +311,7 @@ class BlockRuntime:
     #: Replaced by the runner with the per-run context (snapshots, injected
     #: ``now``, limits, custom checks) as soon as they exist.
     context: CheckContext = field(default_factory=CheckContext)
-    budget: Budget = field(default_factory=lambda: Budget(max_calls=64, max_wall_s=3600, max_output=8192))  # blame: fail-closed — 省略即给一组**有上限**的预算（64 调用 / 3600s / 8192 输出），方向保守；真正的风险是它被复制成第二份
+    budget: Budget = field(default_factory=lambda: Budget(max_calls=64, max_wall_s=5400, max_output=8192))  # blame: fail-closed — 省略即给一组有上限的预算（64 调用 / 5400s / 8192 输出），方向保守
     event_log: EventLog = field(default_factory=EventLog)
     checkpoints: PerWorkerCheckpointStore = field(default_factory=PerWorkerCheckpointStore)
     route_table: RouteTable = field(default_factory=lambda: RouteTable(routes={}))

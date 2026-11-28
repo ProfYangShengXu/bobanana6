@@ -24,13 +24,17 @@ are valid ``Subtask.axis`` values but have no data source in the model yet.
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 from collections.abc import Iterable, Mapping, Sequence
+from typing import Any
 from dataclasses import replace
 
 from ..contract import SOURCE_KIND_RESEARCH
 from ..core.model import (
+    DESC_BLOCK_MAX_CHARS,
     Constraint,
+    Node,
     Ontology,
     PlanCosts,
     Recon,
@@ -53,7 +57,10 @@ __all__ = [
     "Decomposer",
     "add_verify_blocks",
     "declared_dependencies",
+    "GRAPH_SPLIT_ENV",
     "estimate_costs",
+    "graph_split_enabled",
+    "split_by_graph",
     "split_by_dependency",
     "split_by_field",
     "split_by_source",
@@ -61,7 +68,14 @@ __all__ = [
     "split_single",
 ]
 
-STRATEGIES: tuple[str, ...] = ("source", "field", "module", "single")
+STRATEGIES: tuple[str, ...] = ("source", "field", "module", "single", "graph")
+
+#: Graph splitter switch (spec §5: stays off until the four open questions close).
+GRAPH_SPLIT_ENV: str = "GRAPH_SPLIT"
+
+
+def graph_split_enabled() -> bool:
+    return os.environ.get(GRAPH_SPLIT_ENV, "0").strip() == "1"  # blame: fail-closed — 缺省关，旧路径不变
 
 #: ★★ 规格 §5 的分解器提示词（原文）。本仓库的分解器是**确定性代码**（`Decomposer`），
 #: 没有 LLM 提示词入口；所以这段文字在这里是**规则声明**，由 `add_verify_blocks`
@@ -1164,6 +1178,254 @@ def split_by_dependency(
     )
 
 
+
+#: Part columns derive from the material's ``compress`` (R5). These are the
+#: columns the read block is asked to emit; a product never assumes one shape.
+_PART_FIELDS: dict[str, tuple[str, ...]] = {
+    "plain": ("text",),
+    "toc": ("toc", "locator"),
+    "summary": ("summary", "locator"),
+}
+
+
+def _part_fields(node: Node) -> tuple[str, ...]:
+    return _PART_FIELDS.get(node.compress or "plain", _PART_FIELDS["plain"])
+
+
+def _line_counts(contract: TaskContract, recon: Recon | None) -> dict[str, tuple[int, ...]]:
+    """Line character counts for the materials, from recon first then the file."""
+    counts: dict[str, tuple[int, ...]] = {}
+    if recon is not None:
+        counts.update({ref: tuple(value) for ref, value in recon.source_lines.items()})
+    for node in contract.material_nodes:
+        if node.ref in counts:
+            continue
+        if node.inline:
+            counts[node.ref] = tuple(len(line) + 1 for line in node.inline.splitlines())
+            continue
+        if not node.locator:
+            continue
+        try:
+            text = Path(node.locator).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        counts[node.ref] = tuple(len(line) + 1 for line in text.splitlines())
+    return counts
+
+
+def _desc_budget(refs: Sequence[str], node_by_ref: Mapping[str, Node]) -> None:
+    total = sum(len(node_by_ref[ref].desc) for ref in refs if ref in node_by_ref)
+    if total > DESC_BLOCK_MAX_CHARS:
+        raise ValueError(
+            f"descOverBudget: block receives {total} chars of desc > {DESC_BLOCK_MAX_CHARS}"
+        )
+
+
+def _legacy_for_strategy(
+    contract: TaskContract,
+    ontology: Ontology,
+    recon: Recon | None,
+    *,
+    strategy: str,
+    round: int,
+    version: int,
+    block_budget: BlockBudget | None,
+    read_compress: bool,
+) -> SplitPlan:
+    """Old contracts keep their old strategy, byte for byte (R6)."""
+    if strategy == "field":
+        return split_by_field(contract, ontology, round=round, version=version)
+    if strategy == "module":
+        return split_by_module(contract, ontology, recon, round=round, version=version)
+    if strategy == "single":
+        return split_single(contract, ontology, round=round, version=version)
+    # "graph" on a legacy contract maps to the historical default (source).
+    return split_by_source(
+        contract, ontology, recon, round=round, version=version, read_compress=read_compress
+    )
+
+
+def split_by_graph(
+    contract: TaskContract,
+    ontology: Ontology,
+    recon: Recon | None = None,  # blame: fail-closed — 缺省即不按 recon 的尺寸事实切
+    *,
+    round: int = 1,  # blame: fail-closed — 省略即第 1 轮
+    version: int = 1,  # blame: fail-closed — 省略即 v1
+    strategy: str = "graph",  # blame: whitelist — legacy 契约按它映射旧策略
+    block_budget: BlockBudget | None = None,  # blame: fail-closed — 缺省即不按大小切/合
+    read_compress: bool = False,  # blame: fail-closed — 缺省关，读块指令不变
+) -> SplitPlan:
+    """One cut path for both node kinds (spec R2/R3/R4/R5/R8).
+
+    * legacy contracts delegate to the old strategy (T1/T6 equivalence);
+    * explicit ``nodes:`` contracts cut materials by ``cut``, merge by ``merge``,
+      emit one part per read block, then one write block per product, and hand
+      each product the parts plus its declared upstream products.
+    """
+    if not contract.explicit_nodes:
+        return _legacy_for_strategy(
+            contract,
+            ontology,
+            recon,
+            strategy=strategy,
+            round=round,
+            version=version,
+            block_budget=block_budget,
+            read_compress=read_compress,
+        )
+
+    materials = list(contract.material_nodes)
+    products = list(contract.product_nodes)
+    if not materials and not products:
+        return split_single(contract, ontology, round=round, version=version)
+    node_by_ref = {node.ref: node for node in contract.nodes}
+    line_counts = _line_counts(contract, recon)
+    max_chars = block_budget.max_chars if block_budget is not None else 0
+
+    # ① one "chunk" per (material, window); merge then groups chunks into blocks.
+    chunks: list[dict[str, Any]] = []
+    for material in materials:
+        lines = line_counts.get(material.ref)
+        windows: list[tuple[int, int]]
+        if material.cut == "bytes" and lines and block_budget is not None:
+            windows = _windows_for(lines, block_budget)
+        else:
+            windows = [(0, len(lines))] if lines else []
+        if not windows:
+            chunks.append({"ref": material.ref, "windows": [], "cost": 0})
+        for start, end in windows:
+            cost = block_budget.cost_of(lines[start:end]) if (block_budget and lines) else 0
+            chunks.append(
+                {"ref": material.ref, "windows": [(material.ref, start, end)], "cost": cost}
+            )
+
+    groups: list[list[dict[str, Any]]] = []
+    if all(material.merge == "never" for material in materials):
+        groups = [[chunk] for chunk in chunks]
+    else:
+        # auto: greedily merge consecutive chunks while the block stays in budget;
+        # no declared budget => merge everything (the pre-change "one block" arm).
+        current: list[dict[str, Any]] = []
+        current_cost = 0
+        for chunk in chunks:
+            fits = max_chars <= 0 or current_cost + int(chunk["cost"]) <= max_chars
+            if current and max_chars > 0 and not fits:
+                groups.append(current)
+                current, current_cost = [], 0
+            current.append(chunk)
+            current_cost += int(chunk["cost"])
+        if current:
+            groups.append(current)
+
+    interfaces: dict[str, str] = {}
+    blocks: list[Subtask] = []
+    part_outputs: list[str] = []
+    for index, group in enumerate(groups, start=1):
+        output = f"part-{index:02d}.csv"
+        part_outputs.append(output)
+        refs = tuple(dict.fromkeys(chunk["ref"] for chunk in group))
+        fields: tuple[str, ...] = ()
+        for ref in refs:
+            fields = tuple(sorted(set(fields) | set(_part_fields(node_by_ref[ref]))))
+        interfaces[output] = _descriptor(fields)
+        windows = tuple(window for chunk in group for window in chunk["windows"])
+        _desc_budget(refs, node_by_ref)
+        if windows:
+            goal = _read_goal(windows, refs, line_counts)
+        elif len(refs) == 1:
+            goal = f"read source {refs[0]!r}"
+        else:
+            goal = "read sources " + ", ".join(repr(ref) for ref in refs)
+        read_instruction = TOCI_READ_INSTRUCTION if read_compress else ""
+        blocks.append(
+            Subtask(
+                id=f"T-{index:02d}",
+                goal=goal,
+                inputs=(),
+                output=output,
+                contract_ref=contract.task_id,
+                axis="window" if windows else "source",
+                mode="read",
+                reads=windows,
+                output_fields=_mapped(ontology, fields),
+                read_instruction=read_instruction,
+                node_refs=refs,
+            )
+        )
+
+    # ② one write block per product, ordered by declared dependency depth.
+    layers = declared_layers(contract)
+    ordered = [
+        node for _index, node in sorted(
+            enumerate(products), key=lambda item: (layers.get(item[1].ref, 0), item[0])  # blame: whitelist — 未声明依赖在第 0 层
+        )
+    ]
+    read_count = len(blocks)
+    for offset, product in enumerate(ordered, start=1):
+        fields = tuple(sorted(product.schema)) or ("value",)
+        interfaces[product.ref] = _descriptor(fields)
+        upstream = tuple(dep for dep in product.depends_on if dep in {node.ref for node in products})
+        inputs = tuple(part_outputs) + upstream
+        # R8: the product's desc goes to its own write block and every downstream
+        # block; the closure (not just direct edges) is what "所有 depends_on 它的
+        # 下游块" means.
+        upstream_closure: list[str] = []
+        pending = list(product.depends_on)
+        while pending:
+            ref = pending.pop(0)
+            if ref in upstream_closure or ref == product.ref:
+                continue
+            upstream_closure.append(ref)
+            pending.extend(node_by_ref[ref].depends_on if ref in node_by_ref else ())
+        _desc_budget((product.ref,) + tuple(upstream_closure), node_by_ref)
+        blocks.append(
+            Subtask(
+                id=f"T-{read_count + offset:02d}",
+                goal=f"assemble {product.ref!r}",
+                inputs=inputs,
+                output=product.ref,
+                contract_ref=contract.task_id,
+                axis="product",
+                mode="write",
+                partition=f"deliverable:{product.ref}",
+                expects=tuple((name, interfaces[name]) for name in inputs),
+                output_fields=_mapped(ontology, fields),
+                write_instruction=_write_output_instruction(
+                    deliverable_name=product.ref,
+                    min_chars=product.min_chars,
+                    has_parts=bool(inputs),
+                ),
+                node_refs=(product.ref,) + tuple(upstream_closure),
+            )
+        )
+
+    # R5: heterogeneous parts must actually be heterogeneous. If the caller
+    # collapsed them (one descriptor for every part) while materials disagree on
+    # compress, refuse instead of silently dropping columns.
+    descriptors = {interfaces[output] for output in part_outputs}
+    if (
+        len(part_outputs) > 1
+        and len(descriptors) == 1
+        and len({node.compress for node in materials}) > 1
+    ):
+        raise ValueError(
+            "partSchemaCollapsed: every part got the same schema although the materials "
+            "declare different compress modes"
+        )
+
+    return SplitPlan(
+        task_id=contract.task_id,
+        version=version,
+        round=round,
+        subtasks=tuple(blocks),
+        shape="graph",
+        interfaces=interfaces,
+        recon_evidence=recon.evidence if recon is not None else "",
+        costs=estimate_costs(len(blocks)),
+    )
+
+
 class Decomposer:
     """Implements ``core.ports.DecomposerPort`` for the strategies that exist."""
 
@@ -1222,6 +1484,17 @@ class Decomposer:
         self._version += 1
         # ★ 声明过的链不许在 refine 里蒸发：重切也走同一张产物图（`_build` 的收口点在
         #   这里补一份 —— 否则"第一次分层、第二次拍平"会是一条静默的退化路径）。
+        if self._strategy == "graph" and graph_split_enabled():
+            next_round = plan.round + 1
+            refined = split_by_graph(
+                contract,
+                ontology,
+                round=next_round,
+                version=self._version,
+                block_budget=self._block_budget,
+                read_compress=self._read_compress,
+            )
+            return self._with_verify_blocks(refined)
         if LAYERED_SPLIT and declared_dependencies(contract):
             refined = split_by_dependency(contract, ontology, round=plan.round + 1, version=self._version)
             return self._with_verify_blocks(refined)
@@ -1248,6 +1521,22 @@ class Decomposer:
         #     `.bobanana6/ab/` 那轮的 T-01，46 条 trace 里 11 轮重复同一批调用）。
         #   ⇒ 【研究来源展开出多份材料】时才两层叠加（那才是可并行的独立文档）。
         #     file 源是契约写死的两三份、块本来就该直接读 ⇒ 判据不算它，形状一字不变。
+        # ★ GRAPH_SPLIT=1 + `--strategy graph`: one node-graph cut path. With the
+        #   switch off this branch does not exist, so the old path is byte-identical.
+        if self._strategy == "graph":
+            if graph_split_enabled():
+                return split_by_graph(
+                    contract,
+                    ontology,
+                    recon,
+                    round=round,
+                    version=version,
+                    block_budget=self._block_budget,
+                    read_compress=self._read_compress,
+                )
+            return split_by_source(
+                contract, ontology, recon, round=round, version=version, read_compress=self._read_compress
+            )
         if LAYERED_SPLIT and declared_dependencies(contract) and _research_fanout(contract, recon) >= 2:
             return split_read_then_product(
                 contract,

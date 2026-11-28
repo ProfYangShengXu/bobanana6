@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -20,6 +21,19 @@ from ..core.ports import LLMClient
 from ..ontology import OntologyLoadError, load_ontology, load_ontology_file
 
 __all__ = ["DraftingOntology", "FileOntology", "OntologyDraftError"]
+
+
+def _strip_fence(text: str) -> str:
+    """剥掉模型常见的 ``` 围栏，再交给同一个 loader。
+
+    ★ 形式归一，不碰语义：剥完仍然要过同一套结构校验，坏文档照样报错。
+    2026-11-26 实测：网关 GLM 回的是 ```yaml 围栏，直接把 ` 喂给 YAML 得到
+    "found character '`' that cannot start any token"，整轮在装配前就死。
+    """
+    if "```" not in text:
+        return text
+    match = re.search(r"```[A-Za-z0-9_+-]*[ \t]*\r?\n(.*?)\r?\n?```", text, re.S)
+    return match.group(1).strip() if match else text
 
 _DRAFT_INSTRUCTIONS = """\
 Draft the shared semantics for one task. Reply with a single JSON object and no prose.
@@ -85,7 +99,7 @@ class DraftingOntology:
             },
         ]
         response = self.client.complete(messages, [], self.max_tokens)
-        text = response.text.strip()
+        text = _strip_fence(response.text.strip())
         if not text:
             raise OntologyDraftError("the draft is empty; there is nothing to validate")
         try:

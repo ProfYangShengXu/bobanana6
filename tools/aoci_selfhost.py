@@ -28,6 +28,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 REPO = Path(__file__).resolve().parents[1]
 PY = Path(sys.executable)
 TOOLS = REPO / "tools"
@@ -37,6 +39,17 @@ CONTRACT_TEMPLATE = REPO / "contracts" / "aoci-batch.yaml"
 ONTOLOGY = REPO / "contracts" / "aoci-ontology.yaml"
 MCP_CLIENT = TOOLS / "aoci_mcp.py"
 CHECK = TOOLS / "check_entries.py"
+FRAME_SPEC = REPO / "contracts" / "refs-aoci.json"
+FRAME_DIR = REPO / "_run"
+RECON_CONTRACT = REPO / "contracts" / "recon.yaml"
+RECON_ONTOLOGY = REPO / "contracts" / "recon-ontology.yaml"
+
+#: 判分器的形式归一直接复用同一份实现 —— 判的和交的必须是同一个函数的结果。
+if str(TOOLS) not in sys.path:
+    sys.path.insert(0, str(TOOLS))
+from check_entries import e_scale_for_lines, normalize_entry  # noqa: E402
+import check_frame  # noqa: E402
+import make_refs  # noqa: E402
 
 ENV = {
     "BOBANANA6_BASE_URL": "http://172.17.0.1:8800/v1",
@@ -58,8 +71,27 @@ B_DICT = {
 }
 
 
-def tag_hints(path: str, expected_e: str) -> str:
-    """Deterministic A+B+C+E for one file (E comes from the machine batch)."""
+def _line_count_for(path: str) -> int | None:
+    """Source line count for the E scale; ``None`` for non-files (e.g. tables)."""
+    candidate = Path(path)
+    if not candidate.is_absolute():
+        candidate = REPO / candidate
+    try:
+        return len(candidate.read_text(encoding="utf-8", errors="replace").splitlines())
+    except OSError:
+        return None
+
+
+def tag_hints(
+    path: str, expected_e: str, *, line_count: int | None = None
+) -> str:
+    """Deterministic A+B+C+E for one file.
+
+    E is derived from the source's line count when the file exists (AOCI's own
+    scale: >400 L, 200-400 M, 100-200 S, <100 T). The machine batch's
+    ``expected_e`` is only a fallback for non-file objects -- guessing from it
+    would make the materials and the gate disagree.
+    """
     lower = path.lower()
     if lower.startswith("tests/") or "/test_" in lower or lower.endswith(("_test.py",)):
         a, b, c = "T", "Q", 6
@@ -95,9 +127,14 @@ def tag_hints(path: str, expected_e: str) -> str:
         a, b, c = "F", "C", 5
     else:
         a, b, c = "Z", "G", 5
-    e = (expected_e or "T").strip().upper()
-    if e not in {"L", "M", "S", "T"}:
-        e = "T"
+    if line_count is None:
+        line_count = _line_count_for(path)
+    if line_count is not None:
+        e = e_scale_for_lines(line_count)
+    else:
+        e = (expected_e or "T").strip().upper()
+        if e not in {"L", "M", "S", "T"}:
+            e = "T"
     return f"{a}{b}{c}{e}"
 
 
@@ -112,6 +149,207 @@ def _read_head(path: Path, cap: int) -> str:
         tail = text[-600:]
         return f"{head}\n... (truncated, {len(text)} chars total) ...\n{tail}"
     return text
+
+
+class FrameStageError(RuntimeError):
+    """The frame stage refused to let the execution blocks start."""
+
+
+class FrameStop(FrameStageError):
+    """``open_questions`` is non-empty -- report and stop the whole batch."""
+
+    def __init__(self, questions: list[Any]) -> None:
+        self.questions = list(questions)
+        super().__init__(f"open_questions non-empty ({len(self.questions)})")
+
+
+class EmptyRecon(FrameStageError):
+    """The frame was written without reading a single declared ref."""
+
+
+def frame_stage_enabled() -> bool:
+    """``BB6_FRAME_STAGE=1`` (default) runs the recon block; ``0`` is the old path."""
+    return os.environ.get("BB6_FRAME_STAGE", "1").strip() != "0"
+
+
+def _posix(path: Path) -> str:
+    return path.as_posix()
+
+
+def _repo_relative(path: Path) -> str:
+    """Sources must be **repo-relative**: bb6's frozen-path guard rejects absolute
+    locators (``relative_parts`` raises ``WorkspaceError``), so every declared
+    source is passed the same way ``materials`` always was. Outside the repo we
+    have no choice but to keep the absolute path.
+    """
+    candidate = Path(path).resolve()
+    try:
+        return candidate.relative_to(REPO.resolve()).as_posix()
+    except ValueError:
+        return candidate.as_posix()
+
+
+def _yaml_string(value: str) -> str:
+    # JSON string syntax is valid YAML double-quoted syntax, and the value is
+    # already in posix form so there are no Windows escapes to misread.
+    return json.dumps(value, ensure_ascii=False)
+
+
+def render_recon_contract(*, frame_path: Path, candidates_file: Path, source_refs: list[tuple[str, str]]) -> str:
+    """Render the generic recon contract (``contracts/recon.yaml``)."""
+    lines = [
+        f"  - {{ref: {ref}, locator: {_yaml_string(_repo_relative(Path(locator)))}}}"
+        for ref, locator in source_refs
+    ]
+    lines.append(f"  - {{ref: candidates, locator: {_yaml_string(_repo_relative(candidates_file))}}}")
+    replacements = {
+        "__REF_SOURCES__": "\n".join(lines),
+        "__FRAME__": _repo_relative(frame_path),
+        "__PY__": _posix(PY),
+        "__CHECK_FRAME__": _posix(TOOLS / "check_frame.py"),
+    }
+    template = RECON_CONTRACT.read_text(encoding="utf-8")
+    for key, value in replacements.items():
+        template = template.replace(key, value)
+    return template
+
+
+def _absolutize_frame_locators(frame: Any, base_dir: Path) -> Any:
+    """Resolve a relative ``sources[].locator`` against the task directory.
+
+    The frame spec wants absolute paths. A recon block may still write
+    ``../ref/x.md`` (relative to the task it was given); resolving it here is a
+    deterministic path fix, not a guess -- the file must still exist for the
+    structural check to pass.
+    """
+    if not isinstance(frame, dict):
+        return frame
+    sources = frame.get("sources")
+    if not isinstance(sources, list):
+        return frame
+    for source in sources:
+        if not isinstance(source, dict):
+            continue
+        locator = str(source.get("locator") or "").strip()
+        if not locator or Path(locator).is_absolute():
+            continue
+        # Sources are handed over repo-relative, but a model may echo them as
+        # paths relative to the task it was given. Try the repo root first, then
+        # the task dir; only then fall back to "resolve it anyway".
+        for base in (REPO, base_dir):
+            candidate = (base / locator).resolve()
+            if candidate.exists():
+                source["locator"] = str(candidate)
+                break
+        else:
+            source["locator"] = str((base_dir / locator).resolve())
+    return frame
+
+
+def _produce_frame(
+    candidates: list[dict[str, Any]],
+    *,
+    root: Path,
+    written: list[dict[str, str]],
+    frame_path: Path,
+) -> tuple[dict[str, Any], list[dict[str, str]]]:
+    """Run one recon block and return its frame plus the trace's tool calls."""
+    root.mkdir(parents=True, exist_ok=True)
+    candidates_file = root / "recon-candidates.txt"
+    candidates_file.write_text(
+        "# 本次执行块的候选对象清单（只用于理解范围，recon 阶段不要读这些源文件本身）\n"
+        + "\n".join(str(candidate.get("path") or "") for candidate in candidates)
+        + "\n",
+        encoding="utf-8",
+    )
+    source_refs = [(str(item["ref"]), str(item["target"])) for item in written]
+    recon_dir = root / "recon"
+    recon_dir.mkdir(parents=True, exist_ok=True)
+    task_file = recon_dir / "task.yaml"
+    task_file.write_text(
+        render_recon_contract(frame_path=frame_path, candidates_file=candidates_file, source_refs=source_refs),
+        encoding="utf-8",
+    )
+    rc, log, _wall = run_bb6(recon_dir, task_file, ontology=RECON_ONTOLOGY)
+    produced = recon_dir / "workspace" / "frame.json"
+    if rc != 0 or not produced.is_file():
+        tail = (log or "")[-1200:]
+        raise FrameStageError(
+            f"contract_violation: recon run produced no frame.json (rc={rc}); tail={tail!r}"
+        )
+    try:
+        frame = json.loads(produced.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise FrameStageError(f"contract_violation: frame.json is not valid JSON: {exc}") from exc
+    frame = _absolutize_frame_locators(frame, recon_dir)
+    frame_path.parent.mkdir(parents=True, exist_ok=True)
+    frame_path.write_text(json.dumps(frame, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tool_calls = check_frame.read_tool_calls(recon_dir / "workspace" / ".bb6" / "trace" / "events.jsonl")
+    return frame, tool_calls
+
+
+def run_frame_stage(
+    *,
+    candidates: list[dict[str, Any]],
+    frame_dir: Path | None = None,
+    refs_spec: Path | None = None,
+    produce: Any = None,
+) -> dict[str, Any]:
+    """Export refs, obtain + validate the frame, then apply the open-question gate.
+
+    ``produce(frame_path) -> (frame, tool_calls)`` is injectable so tests never
+    need a model run; the default runs one real recon block.
+    """
+    root = Path(frame_dir) if frame_dir is not None else FRAME_DIR
+    ref_dir = root / "ref"
+    frame_path = root / "frame.json"
+    try:
+        declaration, base_dir = make_refs.load_spec(Path(refs_spec) if refs_spec else FRAME_SPEC)
+        written = make_refs.export_refs(declaration, base_dir, ref_dir)
+    except make_refs.RefError as exc:
+        raise FrameStageError(f"refs: {exc}") from exc
+    ref_files = [Path(item["target"]) for item in written]
+    if produce is not None:
+        frame, tool_calls = produce(frame_path)
+    elif frame_path.is_file():
+        # One recon per task, not one per batch: reuse the frame already produced
+        # (its reads still come from the recon trace; deleting ``_run/`` re-runs it).
+        try:
+            frame = json.loads(frame_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise FrameStageError(f"contract_violation: frame.json is not valid JSON: {exc}") from exc
+        tool_calls = check_frame.read_tool_calls(
+            root / "recon" / "workspace" / ".bb6" / "trace" / "events.jsonl"
+        )
+    else:
+        frame, tool_calls = _produce_frame(candidates, root=root, written=written, frame_path=frame_path)
+    problems = check_frame.validate_frame(frame, base_dir=root)
+    if problems:
+        raise FrameStageError("; ".join(problems))
+    # R5: a real open question stops the batch *before* any authoring happens.
+    if check_frame.frame_needs_decision(frame):
+        raise FrameStop(frame.get("open_questions") or [])
+    problems = check_frame.check_recon_reads(
+        ref_files, tool_calls, ref_names=[str(item["ref"]) for item in written]
+    )
+    if problems:
+        raise EmptyRecon(problems[0])
+    return frame
+
+
+def maybe_frame_stage(
+    *,
+    candidates: list[dict[str, Any]],
+    frame_dir: Path | None = None,
+    refs_spec: Path | None = None,
+    produce: Any = None,
+) -> dict[str, Any] | None:
+    """The switch: ``None`` means the old path ran unchanged."""
+    if not frame_stage_enabled():
+        return None
+    return run_frame_stage(
+        candidates=candidates, frame_dir=frame_dir, refs_spec=refs_spec, produce=produce
+    )
 
 
 def _as_int(value: Any) -> int | None:
@@ -242,52 +480,117 @@ def chunk_candidates(candidates: list[dict[str, Any]], *, chars: int, files: int
     return groups
 
 
-def render_materials(chunk: list[dict[str, Any]], number: int, total: int) -> str:
-    lines = [
-        f"# AOCI 素材 · batch chunk {number}/{total}",
-        "# 每个文件给出：path / E 档 / sha256 / 截断后的正文。",
-        "# A/B/C 标签由壳预判（不用你写）；你只写 F/R/A/S。",
-        f"# 标签字典：A={A_DICT}；B={B_DICT}；C=9最高..1最低。",
-        f"# 整份素材只有这些行（{sum(len(_read_head(REPO / str(c['path']), 2600).splitlines()) for c in chunk) + 4 * len(chunk)} 行左右）：",
-        "#   一次读完：sources.read {ref:'materials', offset:0, limit:1000}；不要分段读、不要 grep。",
-        "#   读完所有文件后再用一次 files.write 写 entries.json；中间不要写占位符。",
-        "",
-    ]
+def render_materials(
+    chunk: list[dict[str, Any]],
+    number: int,
+    total: int,
+    *,
+    frame_path: Path | None = None,
+    ref_dir: Path | None = None,
+    legacy: bool = False,
+) -> str:
+    frame = Path(frame_path) if frame_path is not None else FRAME_DIR / "frame.json"
+    refs = Path(ref_dir) if ref_dir is not None else FRAME_DIR / "ref"
+    if legacy:
+        # ``BB6_FRAME_STAGE=0``: byte-shaped like the pre-recon materials, including
+        # the self-copied tag dictionary (no ref files are exported on this path).
+        line_count = sum(
+            len(_read_head(REPO / str(c["path"]), 2600).splitlines()) for c in chunk
+        ) + 4 * len(chunk)
+        lines = [
+            f"# AOCI 素材 · batch chunk {number}/{total}",
+            "# 每个文件给出：path / E 档 / sha256 / 截断后的正文。",
+            "# A/B/C 标签由壳预判（不用你写）；你只写 F/R/A/S。",
+            f"# 标签字典：A={A_DICT}；B={B_DICT}；C=9最高..1最低。",
+            f"# 整份素材只有这些行（{line_count} 行左右）：",
+            "#   一次读完：sources.read {ref:'materials', offset:0, limit:1000}；不要分段读、不要 grep。",
+            "#   读完所有文件后再用一次 files.write 写 entries.json；中间不要写占位符。",
+            "",
+        ]
+    else:
+        lines = [
+            f"# AOCI 素材 · batch chunk {number}/{total}",
+            "# 每个文件给出：path / object_ref / source_sha256 / tags / 截断后的正文。",
+            "# A/B/C 由壳预判，E 由源码行数算出；你只写 F/R/A/S。",
+            "",
+            "# 写之前先读这几份参考快照 —— 它们才是判据来源，本素材不抄第二份规则：",
+            f"#   frame       {_posix(frame)}",
+            f"#   grammar     {_posix(refs / 'entry-grammar.md')}",
+            f"#   rules       {_posix(refs / 'rules.md')}",
+            f"#   examples    {_posix(refs / 'examples.md')}",
+            "# 读法：sources.read 可以反复读、分段读、grep；本文件不设次数上限（只计 budget）。",
+            "# 条目格式与字段配额以 grammar / rules 为准；E 字母照本素材给的 tags 写。",
+            "",
+        ]
     for candidate in chunk:
         path = str(candidate["path"])
         lines.append(f"=== path: {path}")
         lines.append(f"=== object_ref: {candidate.get('object_ref') or ('code:' + path)}")
         lines.append(f"=== source_sha256: {candidate.get('source_sha256')}")
-        lines.append(f"=== tags: {tag_hints(path, str(candidate.get('expected_e') or ''))}")
+        lines.append(
+            f"=== tags: {tag_hints(path, str(candidate.get('expected_e') or ''))}"
+        )
         lines.append(_read_head(REPO / path, 2600).rstrip())
         lines.append("")
     return "\n".join(lines)
 
 
-def render_contract(*, number: int, count: int, materials: Path, only: str, tags: Path) -> str:
+def render_contract(
+    *,
+    number: int,
+    count: int,
+    materials: Path,
+    only: str,
+    tags: Path,
+    frame: Path | None = None,
+    ref_dir: Path | None = None,
+    frame_enabled: bool = True,
+) -> str:
+    frame_path = Path(frame) if frame is not None else FRAME_DIR / "frame.json"
+    refs = Path(ref_dir) if ref_dir is not None else FRAME_DIR / "ref"
     template = CONTRACT_TEMPLATE.read_text(encoding="utf-8")
     # Windows 路径带反斜杠，直接塞进 YAML 双引号会被当成转义序列
     # （C:\\Users → \\U 要求 8 位十六进制）→ task.yaml 解析失败、chunk 起不来。
     # 统一走正斜杠：Windows 的 argv 解析接受 C:/a/b，YAML 也不需要转义。
-    def _posix(value: object) -> str:
+    def _path(value: object) -> str:
         return value.as_posix() if isinstance(value, Path) else str(value)
 
     replacements = {
         "__N__": str(number),
         "__K__": str(count),
-        "__MATERIALS__": _posix(materials),
-        "__PY__": _posix(PY),
-        "__CHECK__": _posix(CHECK),
-        "__BATCH__": _posix(BATCH_FILE),
+        "__MATERIALS__": _path(materials),
+        "__PY__": _path(PY),
+        "__CHECK__": _path(CHECK),
+        "__BATCH__": _path(BATCH_FILE),
         "__ONLY__": only,
-        "__TAGS__": _posix(tags),
+        "__TAGS__": _path(tags),
+        "__FRAME__": _repo_relative(frame_path),
+        "__REFS__": _repo_relative(refs),
     }
     for key, value in replacements.items():
         template = template.replace(key, value)
-    return template
+
+    # ``reference:`` is the selfhost-layer contract: with the recon stage on, the
+    # execution block must cite the frame (and may cite grammar/rules/examples).
+    # The bb6 parser has a closed top-level key set, so the rendered task.yaml
+    # carries these as ``sources`` -- same files, same authorization, no kernel
+    # change. With ``BB6_FRAME_STAGE=0`` the whole section is dropped: the old
+    # contract (materials only) is rendered verbatim.
+    document = yaml.safe_load(template)
+    reference = document.pop("reference", None) or []
+    sources = list(document.get("sources") or [])
+    if frame_enabled:
+        problems = check_frame.validate_contract_document({"reference": reference})
+        if problems:
+            raise FrameStageError("; ".join(problems))
+        sources.extend(reference)
+    document["sources"] = sources
+    return yaml.safe_dump(document, allow_unicode=True, sort_keys=False, width=100000)
 
 
-def run_bb6(run_dir: Path, task_file: Path, *, timeout: int = 1200) -> tuple[int, str, float]:
+def run_bb6(
+    run_dir: Path, task_file: Path, *, timeout: int = 1200, ontology: Path | None = None
+) -> tuple[int, str, float]:
     """Run one chunk with a hard 1200s wall; on expiry kill the whole process group."""
     run_dir.mkdir(parents=True, exist_ok=True)
     workspace = run_dir / "workspace"
@@ -300,7 +603,7 @@ def run_bb6(run_dir: Path, task_file: Path, *, timeout: int = 1200) -> tuple[int
     env["PYTHONPATH"] = str(REPO / "src") + os.pathsep + env.get("PYTHONPATH", "")
     command = [
         str(PY), "-m", "bobanana6.cli", "run", str(task_file),
-        "--ontology", str(ONTOLOGY),
+        "--ontology", str(ontology or ONTOLOGY),
         "--out", str(out),
         "--snapshots", str(snapshots),
         "--workspace", str(workspace),
@@ -399,14 +702,27 @@ def run_check(run_dir: Path, *, batch: Path, entries: Path, only: str, tags: Pat
 
 def author_chunk(
     candidates: list[dict[str, Any]], *, number: int, chunk_index: int, chunk_total: int,
-    chars: int, files: int,
+    chars: int, files: int, frame_dir: Path | None = None, frame_enabled: bool = True,
 ) -> tuple[list[dict[str, str]], dict[str, Any]]:
+    root = Path(frame_dir) if frame_dir is not None else FRAME_DIR
     chunk_dir = RUNS / f"batch-{number:02d}" / f"chunk-{chunk_index:02d}"
     shutil.rmtree(chunk_dir, ignore_errors=True)
     chunk_dir.mkdir(parents=True)
     materials = chunk_dir / "materials.txt"
-    materials.write_text(render_materials(candidates, chunk_index, chunk_total), encoding="utf-8")
-    tags = {str(candidate["path"]): tag_hints(str(candidate["path"]), str(candidate.get("expected_e") or "")) for candidate in candidates}
+    materials.write_text(
+        render_materials(
+            candidates, chunk_index, chunk_total,
+            frame_path=root / "frame.json", ref_dir=root / "ref",
+            legacy=not frame_enabled,
+        ),
+        encoding="utf-8",
+    )
+    tags = {
+        str(candidate["path"]): tag_hints(
+            str(candidate["path"]), str(candidate.get("expected_e") or "")
+        )
+        for candidate in candidates
+    }
     tags_path = chunk_dir / "tags.json"
     tags_path.write_text(json.dumps(tags, ensure_ascii=False, indent=2), encoding="utf-8")
     only = ",".join(str(candidate["path"]) for candidate in candidates)
@@ -418,6 +734,9 @@ def author_chunk(
             materials=Path(os.path.relpath(materials, REPO)),
             only=only,
             tags=tags_path,
+            frame=root / "frame.json",
+            ref_dir=root / "ref",
+            frame_enabled=frame_enabled,
         ),
         encoding="utf-8",
     )
@@ -502,18 +821,35 @@ def load_completed_entries(batch_dir: Path, candidates: list[dict[str, Any]]) ->
     found = {path: entry for path, entry in found.items() if path in expected}
     if not found:
         return {}
+
+    # ★ 逐条复用，不做「全过才复用」——
+    #   旧写法把 28 条捆在一起判，只要一条不过就整批丢弃（实测：一条 F 超长 1 个字，
+    #   28 条全部重写）。既然是逐条作者化的，回收也该逐条。
     probe = batch_dir / "reuse.json"
-    probe.write_text(json.dumps({"entries": list(found.values())}, ensure_ascii=False), encoding="utf-8")
     tags = batch_dir / "reuse-tags.json"
     tags.write_text("{}", encoding="utf-8")
-    ok, _detail = run_check(
-        batch_dir,
-        batch=BATCH_FILE,
-        entries=probe,
-        only=",".join(sorted(found)),
-        tags=tags,
-    )
-    return found if ok else {}
+    kept: dict[str, dict[str, Any]] = {}
+    rejected: dict[str, str] = {}
+    for path, entry in found.items():
+        probe.write_text(json.dumps({"entries": [entry]}, ensure_ascii=False), encoding="utf-8")
+        ok, detail = run_check(
+            batch_dir,
+            batch=BATCH_FILE,
+            entries=probe,
+            only=path,
+            tags=tags,
+        )
+        if ok:
+            kept[path] = entry
+        else:
+            rejected[path] = (detail or "")[-300:].strip()
+    if rejected:
+        (batch_dir / "reuse-rejected.json").write_text(
+            json.dumps(rejected, ensure_ascii=False, indent=2), encoding="utf-8")
+    if not kept:
+        return {}
+    probe.write_text(json.dumps({"entries": list(kept.values())}, ensure_ascii=False), encoding="utf-8")
+    return kept
 
 
 def process_batch(
@@ -524,6 +860,10 @@ def process_batch(
     dry_run: bool,
     allow_submit: bool = True,
     batch_override: dict[str, Any] | None = None,
+    frame_dir: Path | None = None,
+    refs_spec: Path | None = None,
+    frame_producer: Any = None,
+    frame_enabled: bool | None = None,
 ) -> dict[str, Any]:
     batch = batch_override if batch_override is not None else json.loads(BATCH_FILE.read_text(encoding="utf-8"))
     summary = batch.get("authoring_batch") or {}
@@ -544,6 +884,35 @@ def process_batch(
     if not candidates:
         return reading
 
+    # R1: no frame, no execution block. With ``BB6_FRAME_STAGE=0`` this is a
+    # no-op and the old materials/contract path is rendered instead.
+    enabled = frame_stage_enabled() if frame_enabled is None else frame_enabled
+    if enabled:
+        try:
+            frame = run_frame_stage(
+                candidates=candidates,
+                frame_dir=frame_dir,
+                refs_spec=refs_spec,
+                produce=frame_producer,
+            )
+        except FrameStop as stop:
+            reading["frame_stop"] = list(stop.questions)
+            print(
+                "FRAME_STOP: open_questions non-empty; the whole batch stops and no "
+                "entries.json is written",
+                file=sys.stderr,
+            )
+            for question in stop.questions:
+                print(f"  - {question}", file=sys.stderr)
+            raise SystemExit(2)
+        except FrameStageError as exc:
+            reading["frame_error"] = str(exc)
+            print(f"FRAME_ERROR: {exc}", file=sys.stderr)
+            raise SystemExit(1)
+        reading["frame"] = str(
+            (Path(frame_dir) if frame_dir is not None else FRAME_DIR) / "frame.json"
+        )
+
     batch_dir = RUNS / f"batch-{number:02d}"
     batch_dir.mkdir(parents=True, exist_ok=True)
     existing = load_completed_entries(batch_dir, candidates)
@@ -555,7 +924,8 @@ def process_batch(
     zero_streak = 0
     for index, chunk in enumerate(chunks, start=1):
         entries, chunk_reading = author_chunk(
-            chunk, number=number, chunk_index=index, chunk_total=len(chunks), chars=chars, files=files
+            chunk, number=number, chunk_index=index, chunk_total=len(chunks), chars=chars, files=files,
+            frame_dir=frame_dir, frame_enabled=enabled,
         )
         chunk_readings.append(chunk_reading)
         reading["requests"] += int(chunk_reading.get("requests") or 0)
@@ -584,24 +954,35 @@ def process_batch(
     reading["chunk_runs"] = chunk_readings
 
     tags = {
-        str(candidate["path"]): tag_hints(str(candidate["path"]), str(candidate.get("expected_e") or ""))
+        str(candidate["path"]): tag_hints(
+            str(candidate["path"]), str(candidate.get("expected_e") or "")
+        )
         for candidate in candidates
     }
     final_entries = []
+    normalized: list[dict[str, object]] = []
     for candidate in candidates:
         path = str(candidate["path"])
         entry = collected.get(path)
         if entry is None:
             continue
+        raw_entry = entry.get("entry") or compose_entry(path, tags[path], entry)
+        # ★ 送进去的必须是**判分器看到的那一条**：判分时会做形式归一（分隔符、超长），
+        #   如果提交还用原始文本，等于"判的和交的不是同一个东西"。
+        entry_text, notes = normalize_entry(raw_entry, path)
+        if notes:
+            normalized.append({"path": path, "notes": notes})
         final_entries.append(
             {
                 "object_ref": candidate.get("object_ref") or f"code:{path}",
                 "path": path,
                 "candidate_id": candidate.get("candidate_id"),
                 "source_sha256": candidate.get("source_sha256"),
-                "entry": entry.get("entry") or compose_entry(path, tags[path], entry),
+                "entry": entry_text,
             }
         )
+    if normalized:
+        reading["normalized"] = normalized
     batch_dir = RUNS / f"batch-{number:02d}"
     batch_dir.mkdir(parents=True, exist_ok=True)
     entries_file = batch_dir / "entries.json"

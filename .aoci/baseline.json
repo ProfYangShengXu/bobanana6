@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-11-21T06:31:33Z",
-  "updated_at": "2026-11-24T05:38:02Z",
+  "updated_at": "2026-11-25T03:09:43Z",
   "files": {
     ".gitattributes": {
       "role": "index",
@@ -77,9 +77,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "74f56a7c12b3e60babef118644d4082401f7bb7db0cecea1f43a080410226840",
-      "size": 33370,
-      "normalized_sha256": "74f56a7c12b3e60babef118644d4082401f7bb7db0cecea1f43a080410226840"
+      "sha256": "a941e59aaf397ebf619e1a931074a4b462e5538f502cca39ae687d49e056c6ae",
+      "size": 51673,
+      "normalized_sha256": "a941e59aaf397ebf619e1a931074a4b462e5538f502cca39ae687d49e056c6ae"
     },
     "aoci.code.txt.bak-empty": {
       "role": "index",
@@ -413,9 +413,9 @@
     },
     "src/bobanana6/cli.py": {
       "role": "index",
-      "sha256": "2839b1df44c704cd345be6389812b2613b55870cc6d9d96c2a6f9ba1557f45bb",
-      "size": 21415,
-      "normalized_sha256": "2839b1df44c704cd345be6389812b2613b55870cc6d9d96c2a6f9ba1557f45bb"
+      "sha256": "35cd3db59e21b73771a3eacd994b074f598834a57c01754776d0b8e80d12ffe3",
+      "size": 24884,
+      "normalized_sha256": "35cd3db59e21b73771a3eacd994b074f598834a57c01754776d0b8e80d12ffe3"
     },
     "src/bobanana6/contract/__init__.py": {
       "role": "index",
@@ -425,9 +425,9 @@
     },
     "src/bobanana6/contract/parser.py": {
       "role": "index",
-      "sha256": "2fdf1b36fb03374d7c91c27a0a9c1289e2be9cb2c19624ce471595cab7364a93",
-      "size": 56301,
-      "normalized_sha256": "2fdf1b36fb03374d7c91c27a0a9c1289e2be9cb2c19624ce471595cab7364a93"
+      "sha256": "d936b7b6e9eed5fcc756644b946741eb35a1ddcc35924c720fed17bbf26a2bf0",
+      "size": 59142,
+      "normalized_sha256": "b68567b3b69d067057466c767fe1f89ba0db4e03386f84edc02902f5b3ca33dc"
     },
     "src/bobanana6/core/__init__.py": {
       "role": "index",
@@ -437,9 +437,9 @@
     },
     "src/bobanana6/core/assemble.py": {
       "role": "index",
-      "sha256": "d207180e21e3d21ffa63f476d52fbfabbef43b59829407a622b78949089362d4",
-      "size": 7594,
-      "normalized_sha256": "d207180e21e3d21ffa63f476d52fbfabbef43b59829407a622b78949089362d4"
+      "sha256": "8558059d96175181d17f7859c242c680057bc131a4527c2ee8ad3afd5770ead9",
+      "size": 8227,
+      "normalized_sha256": "8558059d96175181d17f7859c242c680057bc131a4527c2ee8ad3afd5770ead9"
     },
     "src/bobanana6/core/capabilities.py": {
       "role": "index",
@@ -567,6 +567,12 @@
       "size": 15579,
       "normalized_sha256": "63df6a5b3d5b8f6f9f272a3d8cf459e7118f857673cacefed61f0baf8f9c1fb4"
     },
+    "src/bobanana6/core/floor.py": {
+      "role": "index",
+      "sha256": "f9582891b0a295344ad4147f90200d2315615e565d026b443964fd3016e99c9d",
+      "size": 2703,
+      "normalized_sha256": "f9582891b0a295344ad4147f90200d2315615e565d026b443964fd3016e99c9d"
+    },
     "src/bobanana6/core/kernel.py": {
       "role": "index",
       "sha256": "2027794fee2737f5d368b218c970160ec6892c01e3391d24ef6e3fdbfc8f83f0",
@@ -575,15 +581,21 @@
     },
     "src/bobanana6/core/model.py": {
       "role": "index",
-      "sha256": "ddfff78769cf57495246579bdfd88870b7f316f69005672be2294076ec1925af",
-      "size": 65327,
-      "normalized_sha256": "c149bd18a4c81b4146f8500b15565e8cc6e3169ff647d2b365805a4eabd5dc22"
+      "sha256": "8e8b9fb3c4c63557f35ec62c8ce24890a158551b5dbae2aa2630c6ea731e387b",
+      "size": 66284,
+      "normalized_sha256": "2305e960b1d7957dad29e0ce1039d583bf53484f55e688eab9f20405915b28fc"
     },
     "src/bobanana6/core/ontology.py": {
       "role": "index",
       "sha256": "d6bddf1515168a0f14e91418c0c798b9e31b1b94ac4688848e650e666fd77f91",
       "size": 10858,
       "normalized_sha256": "d6bddf1515168a0f14e91418c0c798b9e31b1b94ac4688848e650e666fd77f91"
+    },
+    "src/bobanana6/core/plan_io.py": {
+      "role": "index",
+      "sha256": "a2bd85f99b21e5b3ca538028e46cd42f14f8d3e8c700424aea1845d6f8f7ea18",
+      "size": 10999,
+      "normalized_sha256": "a2bd85f99b21e5b3ca538028e46cd42f14f8d3e8c700424aea1845d6f8f7ea18"
     },
     "src/bobanana6/core/ports.py": {
       "role": "index",

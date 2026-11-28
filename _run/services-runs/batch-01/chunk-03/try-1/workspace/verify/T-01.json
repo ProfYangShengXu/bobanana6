@@ -1,0 +1,22 @@
+{
+  "block": "V1",
+  "verifies": [
+    "T-01"
+  ],
+  "ok": false,
+  "checks": [
+    {
+      "id": "entries:artifact",
+      "kind": "presence",
+      "ok": false,
+      "detail": "[entries:artifact] verified artifact 'entries' is missing from the candidate and from the pieces"
+    },
+    {
+      "id": "E-schema",
+      "kind": "execution",
+      "ok": false,
+      "detail": "[E-schema] '/root/harborvenv/bin/python /mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/tools/check_entries.py --batch /mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/_run/services-batch.json --entries entries.json --only src/bobanana6/services/bridge_call.py,src/bobanana6/services/escalation.py,src/bobanana6/services/textops.py,src/bobanana6/services/traces.py --tags /mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/_run/services-runs/batch-01/chunk-03/tags.json' exited 1 (the command's own exit code; it is not acceptance evidence); stdout+stderr does not contain the required marker 'ENTRIES_OK'; output tail: ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.12/pathlib.py\", line 1029, in read_text\n    with self.open(mode='r', encoding=encoding, errors=errors) as f:\n         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.12/pathlib.py\", line 1015, in open\n    return io.open(self, mode, buffering, encoding, errors, newline)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nFileNotFoundError: [Errno 2] No such file or directory: 'entries.json'"
+    }
+  ],
+  "failed_count": 2
+}

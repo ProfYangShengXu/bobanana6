@@ -21,6 +21,7 @@ from os import environ
 from typing import Any
 
 from ..core.model import ModelResponse
+from ..core.session import current_session
 from .rate_limit import (
     DEFAULT_MAX_429_RETRIES,
     DEFAULT_RPM_LIMIT,
@@ -332,6 +333,11 @@ class OpenAICompatibleClient:
         headers = {"Content-Type": "application/json", "Accept": "application/json"}
         if self.settings.api_key:
             headers["Authorization"] = f"Bearer {self.settings.api_key}"
+        # ★ 网关（CU-GW-11）按「块」隔离上游会话：把当前块的标识带出去。
+        #   没有就用内容兜底键 —— 空串等于不改行为（离线替身/单测/别的端点）。
+        _session = current_session()
+        if _session:
+            headers["X-Session-Id"] = _session
         opener = self.opener if self.opener is not None else urllib.request.build_opener()
         # ★ 发前限速：滑动 60s 的 token 预算。等多久由 limiter 记账（可见读数）。
         #   每次尝试（含重试）都在 `_post` 里过这道门。

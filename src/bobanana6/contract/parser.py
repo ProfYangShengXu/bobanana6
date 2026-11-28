@@ -19,17 +19,25 @@ from __future__ import annotations
 
 import codecs
 import os
+import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from difflib import SequenceMatcher
+from graphlib import CycleError, TopologicalSorter
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 import yaml
 
 from ..core.model import (
+    COMPRESS_MODES,
+    CUT_MODES,
     DEFAULT_LIMITS,
+    DESC_MAX_CHARS,
     EOL_MODES,
     KNOWN_KINDS,
+    MERGE_MODES,
+    NODE_KINDS,
     Constraint,
     ConstraintGuide,
     ConstraintBundle,
@@ -37,6 +45,7 @@ from ..core.model import (
     DeliverableSpec,
     FieldSource,
     Limits,
+    Node,
     SourceRef,
     SplitPlan,
     TaskContract,
@@ -58,6 +67,7 @@ _TOP_LEVEL_KEYS = frozenset(
         "version",
         "deliverables",
         "sources",
+        "nodes",
         "notes",
         "constraints",
         "blind",
@@ -423,15 +433,28 @@ def _deliverables(
         #: ★★ 期望体量：契约声明的"这份交付物本身至少要写多少字符"。缺声明 = 0，
         #: 写块就收不到任何产出指令（fail-closed，行为与改动前逐字相同）。
         #: 校验定在文件旁边：不是整数 / 负数当场拒，不留到切分或运行时才炸。
-        min_chars = raw.get("min_chars", 0)  # blame: fail-closed — 缺声明即 0（未声明）⇒ 不下发产出指令，不凭空压一个体量
+        min_chars = raw.get("min_chars", 0)  # blame: fail-closed — 0 = 未声明  # blame: fail-closed — 缺声明即 0（未声明）⇒ 不下发产出指令，不凭空压一个体量
         if isinstance(min_chars, bool) or not isinstance(min_chars, int):
             _fail(source, f"{path}.min_chars", "min_chars must be an integer", "type")
         if min_chars < 0:
             _fail(source, f"{path}.min_chars", "min_chars must be >= 0", "minimum")
+        #: ★ spec 03：交付物形态。缺声明 = table（老契约逐字不变）。
+        kind = raw.get("kind", "table")  # blame: fail-closed — 缺声明即 table，老契约行为逐字不变
+        if kind not in ("table", "document"):
+            _fail(source, f"{path}.kind", "kind must be 'table' or 'document'", "enum")
+        doc_path = raw.get("path", "")  # blame: fail-closed — 缺省空；kind=document 时下面当场拒，不留到运行期
+        if not isinstance(doc_path, str):
+            _fail(source, f"{path}.path", "path must be a string", "type")
+        if kind == "document":
+            if not doc_path.strip():
+                _fail(source, f"{path}.path", "kind=document requires a non-empty path", "required")
+            if ".." in Path(doc_path.replace("\\", "/")).parts or doc_path.startswith(("/", "\\")):
+                _fail(source, f"{path}.path", "path must be workspace-relative and must not escape it", "safety")
         try:
             deliverables.append(
                 DeliverableSpec(
-                    name=name, schema=fields, required=required, depends_on=depends_on, min_chars=min_chars
+                    name=name, schema=fields, required=required, depends_on=depends_on,
+                    min_chars=min_chars, kind=kind, path=doc_path.strip(),
                 )
             )
         except ValueError as exc:
@@ -463,6 +486,275 @@ def _depends_on(raw: Any, source: str, path: str, *, name: str, names: set[str])
         if entry not in ordered:
             ordered.append(entry)
     return tuple(ordered)
+
+
+
+#: ``nodes[]`` accepts exactly these keys; anything else is refused by name.
+_NODE_KEYS = frozenset(
+    {
+        "kind", "ref", "schema", "depends_on", "cut", "compress", "merge",
+        "guidance", "locator", "explore", "inline", "desc", "required", "min_chars",
+    }
+)
+
+
+def _desc_problem(ref: str, desc: str, guidance: str) -> str:
+    """R8-D1/D2/D3. Returns a named error, or ``""`` when the desc is legal."""
+    if len(desc) > DESC_MAX_CHARS:
+        return f"descOverBudget: node {ref!r} desc is {len(desc)} chars > {DESC_MAX_CHARS}"
+    if guidance and SequenceMatcher(None, desc, guidance).ratio() > 0.8:
+        return f"descDuplicatesGuidance: node {ref!r} desc repeats its guidance"
+    # D1: an enumeration after a colon is content, not a usage note. The spec's
+    # own counterexample ("三种解法：链地址、开放定址、再哈希") trips this.
+    if re.search(r"[：:].*[、，,].*[、，,]", desc) or re.search(
+        r"(三种|四种|几种|以下|包括|如下).*[、，,].*[、，,]", desc
+    ):
+        return f"descContainsContent: node {ref!r} desc lists concrete content"
+    return ""
+
+
+def _topological_order(nodes: Sequence[Node], *, source: str) -> tuple[str, ...]:
+    """R4: dependency depth order; a cycle is refused here, not at run time."""
+    names = {node.ref for node in nodes}
+    graph = {
+        node.ref: [dep for dep in node.depends_on if dep in names]
+        for node in nodes
+    }
+    sorter = TopologicalSorter(graph)
+    try:
+        return tuple(sorter.static_order())
+    except CycleError as exc:
+        raise ContractParseError(
+            f"{source}:$.nodes: {exc.args[0]} (rule: cyclicGraph)"
+        ) from exc
+
+
+def _nodes(data: Mapping[str, Any], source: str, *, workspace: str | Path | None) -> tuple[Node, ...]:
+    """Parse the explicit ``nodes:`` graph (R1/R3/R4/R8)."""
+    raw_items = data.get("nodes")
+    if not isinstance(raw_items, Sequence) or isinstance(raw_items, (str, bytes)) or not raw_items:
+        _fail(source, "$.nodes", "nodes must be a non-empty list", "required")
+    # Pass 1: kind / ref / duplicate, so every depends_on and field source can be
+    # checked against the full set of names.
+    infos: list[tuple[str, str]] = []
+    for index, raw in enumerate(raw_items):
+        path = f"$.nodes[{index}]"
+        if not isinstance(raw, Mapping):
+            _fail(source, path, "a node must be a mapping", "type")
+        unknown = sorted(set(raw) - _NODE_KEYS)
+        if unknown:
+            _fail(source, path, f"unknown node keys {unknown!r}", "additionalProperties")
+        kind = raw.get("kind")
+        if kind not in NODE_KINDS:
+            _fail(source, f"{path}.kind", f"kind must be one of {NODE_KINDS!r}", "enum")
+        ref = raw.get("ref")
+        if not isinstance(ref, str) or not ref.strip():
+            _fail(source, f"{path}.ref", "ref must be a non-empty string", "required")
+        if any(existing == ref for _kind, existing in infos):
+            _fail(source, f"{path}.ref", f"duplicate node ref {ref!r}", "unique")
+        infos.append((str(kind), ref))
+    all_refs = frozenset(ref for _kind, ref in infos)
+    material_refs = frozenset(ref for kind, ref in infos if kind == "material")
+
+    nodes: list[Node] = []
+    for index, raw in enumerate(raw_items):
+        path = f"$.nodes[{index}]"
+        kind, ref = infos[index]
+        depends_on: list[str] = []
+        raw_deps = raw.get("depends_on", ())  # blame: whitelist — 空 = 没有上游
+        if raw_deps is None:
+            raw_deps = ()
+        if not isinstance(raw_deps, Sequence) or isinstance(raw_deps, (str, bytes)):
+            _fail(source, f"{path}.depends_on", "depends_on must be a list of node refs", "type")
+        for entry in raw_deps:
+            if not isinstance(entry, str) or not entry:
+                _fail(source, f"{path}.depends_on", "depends_on entries must be non-empty strings", "type")
+            if entry == ref:
+                _fail(source, f"{path}.depends_on", f"{entry!r} depends on itself", "selfReference")
+            if entry not in all_refs:
+                _fail(source, f"{path}.depends_on", f"{entry!r} is not a declared node", "notADeclaredNode")
+            if entry not in depends_on:
+                depends_on.append(entry)
+
+        cut = str(raw.get("cut", "") or "")  # blame: whitelist — 空 = 未声明，按 none 处理
+        if cut not in CUT_MODES:
+            _fail(source, f"{path}.cut", f"cut must be one of {CUT_MODES!r}", "enum")
+        merge = str(raw.get("merge", "") or "")  # blame: fail-closed — 空 = 未声明，material 会报 missingMergePolicy
+        if merge not in MERGE_MODES:
+            _fail(source, f"{path}.merge", f"merge must be one of {MERGE_MODES!r}", "enum")
+        compress = str(raw.get("compress", "plain") or "plain")  # blame: whitelist — 缺省 plain 是最小列集
+        if compress not in COMPRESS_MODES:
+            _fail(source, f"{path}.compress", f"compress must be one of {COMPRESS_MODES!r}", "enum")
+        desc = str(raw.get("desc", "") or "")  # blame: whitelist — 空 = 不注入
+        guidance = str(raw.get("guidance", "") or "")  # blame: whitelist — 空 = 没有 guidance
+        problem = _desc_problem(ref, desc, guidance)
+        if problem:
+            _fail(source, f"{path}.desc", problem, "desc")
+
+        schema: dict[str, DeliverableField] = {}
+        if kind == "material":
+            spots = [key for key in ("locator", "explore", "inline") if raw.get(key) is not None]
+            if not spots:
+                _fail(
+                    source,
+                    path,
+                    "a material needs exactly one of locator / explore / inline",
+                    "materialMissingLocator",
+                )
+            if len(spots) > 1:
+                _fail(
+                    source,
+                    path,
+                    f"a material declares {spots!r}; exactly one materialisation is allowed",
+                    "materialMaterializationAmbiguous",
+                )
+            if cut == "bytes" and not raw.get("locator"):
+                _fail(source, f"{path}.cut", "cut: bytes needs a located material", "materialMissingLocator")
+            if not merge:
+                _fail(
+                    source,
+                    f"{path}.merge",
+                    "a material must declare merge: auto | never (the default is undecided, spec §5.2)",
+                    "missingMergePolicy",
+                )
+        else:  # product
+            if not schema and "schema" not in raw:
+                _fail(source, f"{path}.schema", "a product must declare schema", "productMissingSchema")
+            raw_schema = raw.get("schema")
+            if not isinstance(raw_schema, Mapping) or not raw_schema:
+                _fail(source, f"{path}.schema", "a product must declare a non-empty schema", "productMissingSchema")
+            schema = _fields(raw_schema, source, f"{path}.schema", declared_sources=material_refs)
+            if cut == "bytes":
+                _fail(
+                    source,
+                    f"{path}.cut",
+                    "a product cannot be cut by bytes: the check has no single artifact to address",
+                    "productIsCheckable",
+                )
+            if merge in {"auto", "never"}:
+                _fail(
+                    source,
+                    f"{path}.merge",
+                    "a product never participates in merge: the check would lose its address",
+                    "productIsCheckable",
+                )
+
+        required = raw.get("required", True)  # blame: fail-closed — 缺声明即"必须有"
+        if not isinstance(required, bool):
+            _fail(source, f"{path}.required", "required must be a boolean", "type")
+        min_chars = raw.get("min_chars", 0)  # blame: fail-closed — 0 = 未声明
+        if isinstance(min_chars, bool) or not isinstance(min_chars, int) or min_chars < 0:
+            _fail(source, f"{path}.min_chars", "min_chars must be a non-negative integer", "minimum")
+        nodes.append(
+            Node(
+                kind=kind,
+                ref=ref,
+                schema=schema,
+                depends_on=tuple(depends_on),
+                cut=cut,
+                compress=compress,
+                merge=merge,
+                guidance=guidance,
+                locator=str(raw.get("locator", "") or ""),  # blame: whitelist — 空 = 非 file material
+                explore=str(raw.get("explore", "") or ""),  # blame: whitelist — 空 = 非探索源
+                inline=str(raw.get("inline", "") or ""),  # blame: whitelist — 空 = 非内联 material
+                desc=desc,
+                required=required,
+                min_chars=min_chars,
+            )
+        )
+    _topological_order(tuple(nodes), source=source)
+    return tuple(nodes)
+
+
+def _nodes_from_legacy(
+    sources: Sequence[SourceRef], deliverables: Sequence[DeliverableSpec], notes: str
+) -> tuple[Node, ...]:
+    """R6: old ``sources``/``deliverables`` project into the same node graph.
+
+    ``cut`` / ``merge`` stay empty on purpose -- ``--strategy`` supplies them,
+    and the legacy split functions remain the implementation of that path.
+    """
+    nodes: list[Node] = []
+    for source in sources:
+        nodes.append(
+            Node(
+                kind="material",
+                ref=source.ref,
+                locator=source.locator,
+                explore="research" if source.kind == SOURCE_KIND_RESEARCH else "",
+                compress="plain",
+                cut="",
+                merge="",
+            )
+        )
+    for deliverable in deliverables:
+        nodes.append(
+            Node(
+                kind="product",
+                ref=deliverable.name,
+                schema=deliverable.schema,
+                depends_on=deliverable.depends_on,
+                guidance=notes,
+                required=deliverable.required,
+                min_chars=deliverable.min_chars,
+            )
+        )
+    return tuple(nodes)
+
+
+def _sources_from_nodes(nodes: Sequence[Node]) -> tuple[SourceRef, ...]:
+    sources: list[SourceRef] = []
+    for node in nodes:
+        if node.kind != "material":
+            continue
+        if node.explore:
+            sources.append(
+                SourceRef(
+                    ref=node.ref,
+                    kind=SOURCE_KIND_RESEARCH,
+                    question=node.desc or f"explore {node.explore}",
+                )
+            )
+        else:
+            sources.append(SourceRef(ref=node.ref, locator=node.locator))
+    return tuple(sources)
+
+
+def _deliverables_from_nodes(nodes: Sequence[Node]) -> tuple[DeliverableSpec, ...]:
+    product_refs = frozenset(node.ref for node in nodes if node.kind == "product")
+    deliverables: list[DeliverableSpec] = []
+    for node in nodes:
+        if node.kind != "product":
+            continue
+        deliverables.append(
+            DeliverableSpec(
+                name=node.ref,
+                schema=node.schema,
+                required=node.required,
+                depends_on=tuple(dep for dep in node.depends_on if dep in product_refs),
+                min_chars=node.min_chars,
+            )
+        )
+    return tuple(deliverables)
+
+
+def _validate_constraint_targets(
+    document: ContractDocument, nodes: Sequence[Node], source: str
+) -> None:
+    """R3: a constraint target may only address a product (``*`` stays global)."""
+    products = {node.ref for node in nodes if node.kind == "product"}
+    for group in (document.hard, document.soft):
+        for constraint in group:
+            if constraint.target == "*":
+                continue
+            if constraint.target not in products:
+                _fail(
+                    source,
+                    f"$.constraints ({constraint.id})",
+                    f"target {constraint.target!r} is not a product node; checks may only address products",
+                    "checkTargetNotProduct",
+                )
 
 
 def _sources(data: Mapping[str, Any], source: str) -> tuple[SourceRef, ...]:
@@ -696,9 +988,26 @@ def parse_contract(
     if not isinstance(notes, str):
         _fail(source, "$.notes", "notes must be a string", "type")
 
-    #: ★ 字段声明的 `source.ref` 要在解析 deliverables 时就能对照已声明来源，
-    #: 所以 sources 先解析（契约错误仍在文件旁边当场报，只是顺序固定）。
-    sources = _sources(data, source)
+    # ★ 版本显式判定（plan §6③）：有 `nodes` 键走新路径，否则逐字走 legacy。
+    explicit_nodes = "nodes" in data
+    if explicit_nodes:
+        nodes = _nodes(data, source, workspace=workspace)
+        sources = _sources_from_nodes(nodes)
+        deliverables = _deliverables_from_nodes(nodes)
+        if notes:
+            # R7: the contract's notes become the product's guidance, verbatim.
+            nodes = tuple(
+                replace(node, guidance=notes)
+                if node.kind == "product" and not node.guidance
+                else node
+                for node in nodes
+            )
+    else:
+        #: ★ 字段声明的 `source.ref` 要在解析 deliverables 时就能对照已声明来源，
+        #: 所以 sources 先解析（契约错误仍在文件旁边当场报，只是顺序固定）。
+        sources = _sources(data, source)
+        deliverables = _deliverables(data, source, declared_sources=frozenset(item.ref for item in sources))
+        nodes = _nodes_from_legacy(sources, deliverables, notes)
     # ★ 题面来源：值必须是**已声明**的 source ref；不填就是不声明（退回今天的行为）。
     #   指向不存在的 ref ⇒ 具名拒（说清"你指的哪份来源不存在"），绝不静默忽略。
     statement = data.get("statement", "") or ""  # blame: fail-closed — 未声明题面 ⇒ 不内联（退回旧行为），绝不伪造一份题面
@@ -711,17 +1020,18 @@ def parse_contract(
             f"{statement!r} is not a declared source; known refs: {sorted(item.ref for item in sources)!r}",
             "statement",
         )
-    deliverables = _deliverables(data, source, declared_sources=frozenset(item.ref for item in sources))
     contract = TaskContract(
         task_id=data["task_id"],
         goal=data["goal"],
         deliverables=deliverables,
         sources=sources,
+        nodes=nodes,
+        explicit_nodes=explicit_nodes,
         notes=notes,
         sources_share_state=share_state,
         checklist=_checklist(constraints.get("checklist"), source=source),
     )
-    return ContractDocument(
+    document = ContractDocument(
         contract=contract,
         version=version,
         statement=statement,
@@ -743,6 +1053,9 @@ def parse_contract(
             deliverable_renames=deliverable_renames,
         ),
     )
+    if explicit_nodes:
+        _validate_constraint_targets(document, nodes, source)
+    return document
 
 
 #: `coverage` 段认哪些键。`expected_count` 是本实现加的可选旁路（见 `CoverageSpec`）。
@@ -1171,12 +1484,28 @@ def compile_bundle(document: ContractDocument, plan: SplitPlan) -> ConstraintBun
             continue
         if subtask.id in covered or subtask.output in covered:
             continue
+        # ★ spec 03 R2：文档型交付物的存在性 =「文件存在且非空」，不是行数。
+        #   形态从契约声明里查（`deliverable:<名字>` 或按产物名），查不到还是行数口径。
+        spec_payload: dict = {"min_rows": 1}
+        block_name = (
+            subtask.partition.split(":", 1)[1]
+            if (subtask.partition or "").startswith("deliverable:")
+            else str(subtask.output)
+        )
+        for declared in document.contract.deliverables:
+            if declared.kind == "document" and declared.name == block_name:
+                spec_payload = {
+                    "mode": "document",
+                    "path": declared.path,
+                    "min_chars": declared.min_chars,
+                }
+                break
         hard.append(
             Constraint(
                 id=f"AUTO-{subtask.id}",
                 kind="presence",
                 target=subtask.id,
-                spec={"min_rows": 1},
+                spec=spec_payload,
                 rationale="every block needs at least one decidable constraint (split.verifiable)",
             )
         )

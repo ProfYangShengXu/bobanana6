@@ -1,0 +1,353 @@
+# AOCI 素材 · batch chunk 1/4
+# 每个文件给出：path / object_ref / source_sha256 / tags / 截断后的正文。
+# A/B/C 由壳预判，E 由源码行数算出；你只写 F/R/A/S。
+
+# 写之前先读这几份参考快照 —— 它们才是判据来源，本素材不抄第二份规则：
+#   frame       /mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/_run/frame.json
+#   grammar     /mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/_run/ref/entry-grammar.md
+#   rules       /mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/_run/ref/rules.md
+#   examples    /mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/_run/ref/examples.md
+# 读法：sources.read 可以反复读、分段读、grep；本文件不设次数上限（只计 budget）。
+# 条目格式与字段配额以 grammar / rules 为准；E 字母照本素材给的 tags 写。
+
+=== path: src/bobanana6/services/__init__.py
+=== object_ref: code:src/bobanana6/services/__init__.py
+=== source_sha256: e96c8b4fa7e585eb967f840fe1696b90ceed9dfda96ab71e946ebc8dfdf7efb1
+=== tags: MG7T
+"""ToolSet 的实作与工具注册表（易变侧，`实现规格 §2` 的 `services/`）。"""
+
+from __future__ import annotations
+
+from .checks import (
+    DEFAULT_EXECUTION_TIMEOUT_S,
+    EXECUTION_CHECK,
+    MAX_EXECUTION_TIMEOUT_S,
+    SHELL_COMMAND_CHECK,
+    BlockJudge,
+    RecordedEvidence,
+    command_unrunnable,
+    execution_check,
+    judge_environment_problems,
+    shell_command_check,
+    verdict_summary,
+)
+from .registry import (
+    TOOL_NAMES,
+    RegisteredTool,
+    ToolRegistry,
+    artifact_payload,
+    build_registry,
+    snapshot_payload,
+)
+from .textops import DEFAULT_LIMIT, line_window, search_lines
+from .tools import (
+    BoundChecks,
+    BoundSemantics,
+    BoundSources,
+    BoundTask,
+    build_toolset,
+)
+from .workspace import (
+    BoundWorkspace,
+    ReadOutsideRegion,
+    WorkspaceError,
+    WorkspaceLedger,
+    WorkspaceUnavailable,
+    WriteOutsideRegion,
+)
+
+__all__ = [
+    "DEFAULT_EXECUTION_TIMEOUT_S",
+    "DEFAULT_LIMIT",
+    "EXECUTION_CHECK",
+    "MAX_EXECUTION_TIMEOUT_S",
+    "SHELL_COMMAND_CHECK",
+    "TOOL_NAMES",
+    "BlockJudge",
+    "BoundChecks",
+    "BoundSemantics",
+    "BoundSources",
+    "BoundTask",
+    "BoundWorkspace",
+    "ReadOutsideRegion",
+    "RecordedEvidence",
+    "RegisteredTool",
+    "ToolRegistry",
+    "WorkspaceError",
+    "WorkspaceLedger",
+    "WorkspaceUnavailable",
+    "WriteOutsideRegion",
+    "artifact_payload",
+    "build_registry",
+    "build_toolset",
+    "command_unrunnable",
+    "execution_check",
+    "judge_environment_problems",
+    "line_window",
+    "search_lines",
+    "shell_command_check",
+    "snapshot_payload",
+    "verdict_summary",
+]
+
+=== path: src/bobanana6/services/ci.py
+=== object_ref: code:src/bobanana6/services/ci.py
+=== source_sha256: 0fe7549d3fa08644f71c3838a4d76bb2fdd54f327b567309244495b12bfcfe58
+=== tags: MG7L
+"""CI 落在 core 层：**三层门 + 快照 + 回归 diff**（补充规格 §二 / §三）。
+
+**为什么能这么轻**：`core/` 自己声明它是"纯 stdlib、确定性、不做 I/O 的判定内核"
+（`core/__init__.py`），而依赖方向由 `tests/test_arch_guard.py` 强制。所以"普通项目的 CI"
+（拉代码 → 装依赖 → 起环境 → 跑测试）在这里塌缩成一句话：
+
+    造一份【快照】 → 喂给 core → 拿报告
+
+同一个快照喂进去，结果必须逐字相同 —— 这是本设计能成立的全部依据（报告带 digest）。
+
+**这个模块只做调度，不做判定**（规格 §四③）。判据全部来自 `core/checkers` 的注册表与
+`core/` 里那五个整跑函数；本模块里**没有一条硬编码的判据**，它只回答"哪个 kind 在哪一层跑"
+与"失败落在哪个 scope"。判据的可证性靠一条守卫：`LAYER_KINDS` 必须与 `CHECKS` 的键集**完全相等**
+（见 `tests/test_arch_guard.py`）—— 加了一个 checker 却没给它分层，守卫立刻红，
+而不是静默漏判。
+
+**三层与分档**（规格 §二）：
+
+```
+第 1 层 块级    core/checkers 的形状类   → 拒收（打回给模型，有界重试）   scope=block
+第 2 层 装配级  core/checkers 的关系类   → 停这一块，别的继续            scope=block  ★ 绝不升格
+第 3 层 交付级  core 的五个整跑判据      → 停全场                        scope=run    ★ 只有这层配
+```
+
+★ 升格被**结构性地**挡住：只要第 2 层停过任何一块，第 3 层就**不跑**、并具名记下原因。
+否则"少了一块 ⇒ `cut_complete` 不过 ⇒ 停全场"会把一次局部的停块变成停全场 —— 那正是
+规格禁止的"升格"，而且它会在最需要局部恢复的时候把整跑判死。
+
+**报告口径**（§二，本项目既有教训）：
+
+```
+每条 violation 必须带【谁 / 期望什么 / 实际什么】：
+  who      = "<块 id>/<约束 id>"（第 1、2 层）或 "run/<判据名>"（第 3 层）
+  expected = 约束声明的 spec【原文】 或 判据名（期望来自声明，不是猜的）
+  observed = 检查器逐字给的事实 / 判据给的 detail
+```
+
+⚠️ 已知边界（如实标注，见 `变更清单`）：本层判的是**结构**。`core` 判不了"这个数算对了吗"
+（那要重算、要数据、要 I/O）—— 重算对账属**数据层**（`acceptance/`），两层报告**合成一份但代码不串**
+（串了就破坏"箭头只朝 core"）。
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Any, Protocol
+
+from ..core.assemble import check_assembly
+from ..core.checkers import (  # noqa: F401  (check_kind: 调度面)
+    CHECKS,
+    JUDGMENT_ORDER,
+    CheckContext,
+    check_kind,
+)
+from ..core.consist import check_consistency
+from ..core.kernel import admit
+from ..core.model import (
+    Artifact,
+    Candidate,
+... (truncated, 55310 chars total) ...
+y in GUARD_CATEGORIES}
+    for site in sites:
+        if site.category in by_category:
+            by_category[site.category] += 1
+    return {
+        "schema": "bobanana6.guard-audit/1",
+        "counts": {
+            "total": len(sites),
+            "unannotated": len(unannotated),
+            "reason_missing": len(unsupported),
+            "by_category": by_category,
+        },
+        "problems": [
+            *[site.as_document() for site in unannotated],
+            *[site.as_document() for site in unsupported],
+        ],
+        "sites": [site.as_document() for site in sites],
+    }
+
+=== path: src/bobanana6/services/registry.py
+=== object_ref: code:src/bobanana6/services/registry.py
+=== source_sha256: b78cae54b88030a85919d0bb000b3d1f7aa52f3181bfd3c774d36ea103deadbe
+=== tags: MG7L
+"""The tool registry: what a tool call *is*, filled by the caller's side.
+
+``agentloop.tools.ToolCall`` carries ``effect`` and ``targets``, and until now
+those were self-reported by whoever built the call -- so a write could be
+mistaken for a read and ``plan_tool_segments`` would stop treating writes as a
+barrier. The registry owns them instead: a tool declares its effect once, and
+the target names are the argument values the tool says it touches.
+
+This module also owns the **payload shape** the tools answer with. The worker
+loop never sees core value objects: it sees JSON text, and
+``assemble_impl/produce.py`` is the only place that turns that text back into a
+``Candidate``.
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+import json
+import subprocess
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any
+
+from ..agentloop.tools import (
+    TOOL_EFFECTS,
+    ToolCall,
+    ToolCallError,
+    ToolResult,
+    invalid_arguments_result,
+    parse_tool_arguments,
+)
+from ..core.model import Artifact, Column, Snapshot, TaskContract, canonical_row
+from ..core.ports import ToolSet
+from ..sources.form import SourceForm, decode_body, form_for
+from .command_guard import inline_script_problem
+from .textops import (
+    DEFAULT_LIMIT,
+    MAX_LIMIT,
+    TARGETS,
+    TextArgumentError,
+    grep_names,
+    line_window,
+    search_lines,
+)
+from .workspace import WorkspaceError
+
+__all__ = [
+    "TOOL_NAMES",
+    "RegisteredTool",
+    "ToolRegistry",
+    "artifact_payload",
+    "build_registry",
+    "deliverables_payload",
+    "snapshot_payload",
+]
+
+
+class ExpectationNotMet(WorkspaceError):
+    """``shell.run``'s own output assertion failed.
+
+    The command did run, so the *tool* is not broken: it just did no
+... (truncated, 38447 chars total) ...
+et.servable_specs():
+        entry = catalog.get(spec.name)
+        if entry is None:
+            raise KeyError(f"tool {spec.name!r} is advertised but has no implementation")
+        handler, effect, targets = entry
+        tools.append(
+            RegisteredTool(
+                name=spec.name,
+                parameters=tuple(spec.params),
+                handler=handler,
+                returns=spec.returns,
+                bound_to=spec.bound_to,
+                effect=effect,
+                target_args=tuple(targets),
+            )
+        )
+    return ToolRegistry(tools=tuple(tools))
+
+=== path: src/bobanana6/services/tools.py
+=== object_ref: code:src/bobanana6/services/tools.py
+=== source_sha256: b6566098a62834e78d4ba3a2cb087f3c9a8d49347474c939fb28213bb3c1ec42
+=== tags: MG7L
+"""The tool surface, implemented.
+
+``core/ports.py`` declares ``SemanticsTools`` / ``TaskTools`` / ``CheckTools`` /
+``SourceTools`` and the ``ToolSet`` that binds them to one subtask. This module
+supplies the code; the *permission* rule stays on the stable side
+(``ToolSet.require_upstream``), so a worker cannot widen its own input set by
+asking differently.
+
+Every tool answers with plain data derived from the bound values. None of them
+decides whether a block passed -- that is ``core/kernel.py``.
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any
+
+from ..core.checkers import check_kind
+from ..core.checkers.base import CheckContext
+from ..core.model import (
+    Candidate,
+    Constraint,
+    Ontology,
+    Snapshot,
+    SourceRef,
+    SplitPlan,
+    Subtask,
+    TaskContract,
+)
+from ..core.ontology import map_field, pinned_version, resolve_unit, validate_code
+from ..core.ports import (
+    CheckTools,
+    SemanticsTools,
+    SourceTools,
+    TaskTools,
+    ToolSet,
+    TraceTools,
+    WorkspaceTools,
+)
+from .traces import TRACE_SEARCH_LIMIT, TraceError, TraceStore
+
+__all__ = [
+    "BoundChecks",
+    "BoundSemantics",
+    "BoundSources",
+    "BoundTask",
+    "BoundTraces",
+    "build_toolset",
+]
+
+
+@dataclass(frozen=True)
+class BoundSemantics(SemanticsTools):
+    """Answers about the shared semantics. Advice only -- the gate is elsewhere."""
+
+    ontology: Ontology
+
+    def lookup(self, term: str) -> Mapping[str, Any]:
+        concept = self.ontology.concepts.get(term)
+        if concept is None:
+            return {"term": term, "found": False}
+        unit = resolve_unit(concept.id, self.ontology)
+        return {
+            "term": term,
+            "
+... (truncated, 25080 chars total) ...
+ `semantics.lookup` / `map` / `check` 没有可查的东西，只是占位噪声。
+    """
+    return any(
+        declaration.declared
+        for deliverable in contract.deliverables
+        for declaration in deliverable.schema.values()
+    )
+
+
+def pinned_versions(ontology: Ontology, concepts: tuple[str, ...]) -> dict[str, str]:
+    """The definition versions this block must pin, for ``Candidate.definition_versions``."""
+    pinned: dict[str, str] = {}
+    for concept in concepts:
+        version = pinned_version(concept, ontology)
+        if version is not None:
+            pinned[concept] = version
+    return pinned

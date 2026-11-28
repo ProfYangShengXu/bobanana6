@@ -504,6 +504,14 @@ class DeliverableSpec:
     #: ★ 读者只有一个：写块的产出指令（``decompose/strategies.py``）。它**不是判定** ——
     #:   产物短了不拒收，这里只加数据、不加规则。
     min_chars: int = 0  # external:decompose —— 写块的产出体量目标。# blame: fail-closed — 0 = 未声明 ⇒ 不下发任何产出指令，行为与改动前逐字相同
+    #: ★★ spec 03：交付物**形态**。
+    #: ``table``    = 行 × 列（既有全部行为，默认值 ⇒ 老契约逐字不变）
+    #: ``document`` = 一整篇落盘文件（讲义/报告/长文档），判据看磁盘上的文件
+    #:   ⇒ 写区 = 它自己的 `path`；presence 判据看「文件存在且非空」。
+    kind: str = "table"  # external:contract —— 交付物形态
+    #: ``document`` 专用：相对工作区根的落盘路径（如 ``lecture.md``）。
+    #: ``table`` 时为空 —— 空路径 + kind=document 是**契约错**，解析阶段就拒。
+    path: str = ""  # external:contract —— 写区与判据读它（`produce.write_region` / `compile_bundle`）
 
     def __post_init__(self) -> None:
         _require_non_empty(self.name, "DeliverableSpec.name must not be empty")
@@ -513,6 +521,15 @@ class DeliverableSpec:
             type(self.min_chars) is int and self.min_chars >= 0,
             "DeliverableSpec.min_chars must be an integer >= 0",
         )
+        _require(
+            self.kind in ("table", "document"),
+            f"DeliverableSpec.kind must be 'table' or 'document', got {self.kind!r}",
+        )
+        if self.kind == "document":
+            _require(
+                bool(self.path.strip()),
+                f"DeliverableSpec {self.name!r}: kind=document needs a non-empty path",
+            )
 
     @property
     def schema_payload(self) -> Mapping[str, Any]:
@@ -531,6 +548,20 @@ class DeliverableSpec:
 
 #: ★ `#32`: 载体行尾的**声明词表**（数据，不是判定）。`""` = 没声明；`preserve` = 原样。
 #: 词表放稳定侧，`contract/`（声明解析）与 `sources/`（规整动作）都读它，避免各写一份。
+#: The node kinds the graph contract recognises.
+NODE_KINDS: tuple[str, ...] = ("material", "product")
+#: Material cut modes; ``bytes`` is refused on products (a cut product has no
+#: single artifact a constraint can address).
+CUT_MODES: tuple[str, ...] = ("", "none", "bytes", "field", "module")
+#: Material compression modes (the open question §5.1 keeps the set, not the code).
+COMPRESS_MODES: tuple[str, ...] = ("plain", "toc", "summary")
+#: Merge policy for materials. ``""`` = legacy (the strategy supplies it).
+MERGE_MODES: tuple[str, ...] = ("", "auto", "never")
+#: R8-D2: one desc may not exceed this many characters.
+DESC_MAX_CHARS: int = 80
+#: R8-D2: all descs delivered to one block together may not exceed this.
+DESC_BLOCK_MAX_CHARS: int = 400
+
 EOL_MODES: tuple[str, ...] = ("", "preserve", "lf", "crlf")
 
 
@@ -576,6 +607,37 @@ class ConstraintGuide:
 
 
 @dataclass(frozen=True)
+class Node:
+    """One declared node of the task graph (``material`` or ``product``).
+
+    The graph contract unifies ``sources`` / ``deliverables``: a material is
+    read (and optionally cut/merged), a product is written and carries a check
+    target. Legacy contracts project their sources/deliverables into these nodes
+    so both styles reach the same splitter.
+    """
+
+    kind: str  # core:split —— material reads, product writes+checks
+    ref: str  # core:split —— unique name; constraints and depends_on address it
+    schema: Mapping[str, "DeliverableField"] = field(default_factory=dict)  # core:split —— 产物接口表  # blame: fail-closed — 缺 schema 即没有接口，product 由解析器拒
+    depends_on: tuple[str, ...] = ()  # core:split —— graph edge  # blame: whitelist — 空 = 没有上游
+    cut: str = ""  # core:split —— none | bytes | field | module (materials)  # blame: whitelist — 空 = legacy，由 --strategy 决定
+    compress: str = "plain"  # external:decompose —— part columns derive from it  # blame: whitelist — plain 是未声明时的最小列集
+    merge: str = ""  # core:split —— auto | never (materials; "" = legacy/unspecified)  # blame: whitelist — 空 = legacy，由 --strategy 决定
+    guidance: str = ""  # external:assemble_impl —— product's how-to (legacy notes)  # blame: whitelist — 空 = 没有 guidance
+    locator: str = ""  # external:sources —— material materialisation  # blame: whitelist — 空 = 非 file material
+    explore: str = ""  # external:runner —— material from exploration (web|fs|db)  # blame: whitelist — 空 = 非探索源
+    inline: str = ""  # external:sources —— material content written in the contract  # blame: whitelist — 空 = 非内联 material
+    desc: str = ""  # external:assemble_impl —— short usage note, never content  # blame: whitelist — 空 = 不注入使用说明
+    required: bool = True  # core:assemble —— product must exist  # blame: fail-closed — 缺声明即必须有
+    min_chars: int = 0  # external:decompose —— product volume target  # blame: fail-closed — 0 = 未声明，不下发体量指令
+
+    def __post_init__(self) -> None:
+        if self.kind not in NODE_KINDS:
+            raise ValueError(f"unknown node kind {self.kind!r}; expected one of {NODE_KINDS!r}")
+        _require_non_empty(self.ref, "Node.ref must not be empty")
+
+
+@dataclass(frozen=True)
 class TaskContract:
     """The task as data. Parsing a task file is a later unit's job."""
 
@@ -583,6 +645,10 @@ class TaskContract:
     goal: str  # external:decompose —— 切分策略读它
     deliverables: tuple[DeliverableSpec, ...] = ()  # core:split —— deliverable_names 供切分/装配判定读
     sources: tuple[SourceRef, ...] = ()  # external:sources —— 取网实现读它
+    #: ★ 节点图：material / product 统一。旧契约解析后也会投影成 nodes；此时
+    #: `explicit_nodes=False`，切分走旧路径，行为逐字不变。
+    nodes: tuple[Node, ...] = ()  # core:split —— graph splitter reads it  # blame: whitelist — 空 = legacy 投影
+    explicit_nodes: bool = False  # external:decompose —— True only when the contract used `nodes:`  # blame: fail-closed — 缺省不是显式图，走旧路径
     notes: str = ""  # external:report (summary.json) —— 契约备注；报告模块未落地，当前无实现读者
     #: ★ ③: 这些来源【共享同一份状态】（多份局部视图 / 同一份账本）。
     #: 拆开就是 fake parallelism —— 但这不是壳替任务猜的：是任务【声明】的。
@@ -623,6 +689,19 @@ class TaskContract:
             }
             for deliverable in self.deliverables
         }
+
+
+    @property
+    def material_nodes(self) -> tuple[Node, ...]:
+        return tuple(node for node in self.nodes if node.kind == "material")
+
+    @property
+    def product_nodes(self) -> tuple[Node, ...]:
+        return tuple(node for node in self.nodes if node.kind == "product")
+
+    @property
+    def node_by_ref(self) -> Mapping[str, Node]:
+        return {node.ref: node for node in self.nodes}
 
 
 @dataclass(frozen=True)
@@ -677,6 +756,10 @@ class Subtask:
     #: 读者：`core/split.py::verify_checks`（存在性）与 runtime 的分发（取约束原样跑）。
     #: "不许现编"：这里只能是契约里已经声明过的 id。
     check_refs: tuple[str, ...] = ()  # core:split —— verify_checks 读它；runtime 按键取约束。# blame: fail-closed — 缺省即"没有断言"⇒verify 块由构造期校验拒绝
+    #: ★ R8：本块消费的图节点（读块=所读材料；写块=自己的产物+声明上游）。
+    #: 读者是 `assemble_impl/produce.py` 的 brief 构造：按它取节点的 desc 注入头部。
+    #: 空 = 这条路径没有节点图（旧切分）⇒ brief 逐字不变（fail-closed）。
+    node_refs: tuple[str, ...] = ()  # external:assemble_impl —— desc 注入的寻址键。# blame: fail-closed — 缺省即"没有 desc 可注入"
 
     def __post_init__(self) -> None:
         _require_non_empty(self.id, "Subtask.id must not be empty")
@@ -775,7 +858,7 @@ class SplitPlan:
         _require_non_empty(self.task_id, "SplitPlan.task_id must not be empty")
         _require(self.version >= 1, "SplitPlan.version must be >= 1")
         _require(self.round >= 0, "SplitPlan.round must be >= 0")
-        _require(self.shape in {"star", "pipeline", "grid", "layered"}, f"unknown plan shape: {self.shape}")
+        _require(self.shape in {"star", "pipeline", "grid", "layered", "graph"}, f"unknown plan shape: {self.shape}")
 
     @property
     def subtask_ids(self) -> tuple[str, ...]:

@@ -1,0 +1,20 @@
+# 读块（recon）任务用的最小本体：只声明 frame 的四个键。
+# 与 aoci 的 entries 本体分开 —— recon 是通用任务，不该复用某道题的字段表。
+domain: recon
+version: "2026.1"
+
+concepts:
+  frame_json:     {label: 帧 JSON 字符串, kind: entity}
+  understanding: {label: 任务理解, kind: entity}
+  sources:       {label: 后续要读的来源清单, kind: entity}
+  risks:         {label: 已知会踩的坑, kind: entity}
+  open_questions: {label: 未决问题, kind: entity}
+  ref:           {label: 来源名, kind: entity}
+  locator:       {label: 来源位置, kind: entity}
+  purpose:       {label: 后续用途, kind: entity}
+
+units: {}
+
+definitions: {}
+
+calendar: {timezone: Asia/Shanghai}

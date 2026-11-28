@@ -223,6 +223,56 @@ def _contract_locators(task_dir: Path, task_file: str = "task.yaml") -> tuple[st
     )
 
 
+def _auto_ontology(task_dir: Path, task_file: str = "task.yaml") -> Path:
+    """缺 ``ontology.yaml`` 时，按**契约声明的产出字段**生成一份兜底本体。
+
+    ★ 为什么不是「跳过 concept_mapped 检查」：那条检查问的是「产出字段能不能挂到
+      共享语义上」。跳过它等于把"没有语义"判成"语义没问题"，而缺本体时该承认的是
+      "还没声明语义"——所以这里做的是**从契约里能读到的东西推一份**：每个交付物的
+      每个字段就是一个概念，字段名即概念 id，`map_field` 精确匹配，切分门自然通过。
+
+    ★ 为什么写在 `_run/` 而不是契约目录：这是跑出来的派生物，不是用户写的输入；
+      放 `_run/` 与 trace / snapshots 同层，删 `_run` 就干净了。
+    """
+    declared = task_dir / "ontology.yaml"
+    if declared.is_file():
+        return declared
+
+    import yaml
+
+    document: dict = {}
+    try:
+        document = yaml.safe_load((task_dir / task_file).read_text(encoding="utf-8")) or {}
+    except Exception:  # noqa: BLE001 - 读不出来就交给 loader 的兜底
+        return declared
+
+    lines: list[str] = [
+        "# 自动生成：契约目录里没有 ontology.yaml，概念取自交付物 schema 的字段名。",
+        "domain: auto-derived",
+        'version: "0"',
+        "concepts:",
+    ]
+    seen: set[str] = set()
+    for row in document.get("deliverables") or ():
+        schema = (row or {}).get("schema") if isinstance(row, dict) else None
+        if not isinstance(schema, dict):
+            continue
+        for field, kind in schema.items():
+            name = str(field).strip()
+            if not name or name in seen:
+                continue
+            seen.add(name)
+            concept_kind = "measure" if str(kind).lower() in {"int", "float", "number"} else "attribute"
+            lines.append(f"  {name}: {{label: {name}, kind: {concept_kind}}}")
+    if not seen:
+        return declared
+
+    auto = task_dir / "_run" / "ontology.auto.yaml"
+    auto.parent.mkdir(parents=True, exist_ok=True)
+    auto.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return auto
+
+
 def _contract_deliverables(task_dir: Path, task_file: str = "task.yaml") -> tuple[str, ...]:
     """The declared deliverable paths — read to **prepare the workspace**, nothing else.
 
@@ -347,7 +397,7 @@ def run_task(
         "run",
         str(base / task_file),
         "--ontology",
-        str(base / "ontology.yaml"),
+        str(_auto_ontology(base, task_file)),
         "--strategy",
         strategy,
         "--out",

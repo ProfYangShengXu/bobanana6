@@ -1,0 +1,347 @@
+# AOCI 素材 · batch chunk 2/4
+# 每个文件给出：path / object_ref / source_sha256 / tags / 截断后的正文。
+# A/B/C 由壳预判，E 由源码行数算出；你只写 F/R/A/S。
+
+# 写之前先读这几份参考快照 —— 它们才是判据来源，本素材不抄第二份规则：
+#   frame       /mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/_run/frame.json
+#   grammar     /mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/_run/ref/entry-grammar.md
+#   rules       /mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/_run/ref/rules.md
+#   examples    /mnt/c/Users/45140/OneDrive/Desktop/项目/bobanana6/_run/ref/examples.md
+# 读法：sources.read 可以反复读、分段读、grep；本文件不设次数上限（只计 budget）。
+# 条目格式与字段配额以 grammar / rules 为准；E 字母照本素材给的 tags 写。
+
+=== path: src/bobanana6/services/artifacts.py
+=== object_ref: code:src/bobanana6/services/artifacts.py
+=== source_sha256: 9cac9f8458470931ba88c1164f19b58194824874fb77230826da598da6c48d9e
+=== tags: MG7M
+"""Git-backed artifact traceability: **每个块跑完 = 一个 commit**（规格 §2 第1层）。
+
+为什么用 git 而不是自造一套痕迹格式（规格 §0.1，Cloudflare Artifacts 原话）：
+**自造协议有 bootstrap 问题** —— 模型不认，你得再教它；而 git 的数据模型本来
+就是"追状态 / 时间旅行 / 存大量小数据"的东西。所以这里只做两件事：
+
+  ① 把块写过的文件提交进一个**真的 git 仓库**（作者 = 块 id，信息 = summary + verdict +
+     它用的输入），于是任何产物都能 `git log -- <path>` 追出"哪块、什么时候、用什么输入"。
+  ② 大产物**只提交指针**（sha256 + 字节数 + 行数 + 路径），正文进内容寻址存储（CAS）——
+     我们的产物有 212KB CSV / 631KB 中间产物，直接进 git 会把仓库撑爆（规格 §0.5①）。
+
+★ 归档不是免费的（AgentFootprint：框架残留比交付产物大几个数量级）⇒ 带**字节预算**：
+超预算的正文**不进 CAS**，但**指针照样提交**（`stored: false`）。处置选"只留指针"而不是
+"具名拒"：拒收会让一个块因为**归档卫生**而失败 —— 那正是这份规格要消灭的误伤；
+"滚动"会删证据。只留指针保留 git 里的痕迹（路径 + 摘要 + 规模），只丢正文。
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import subprocess
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from .proc_text import text_mode_kwargs
+
+__all__ = [
+    "ARCHIVE_BUDGET_BYTES",
+    "INLINE_MAX_BYTES",
+    "ArtifactStore",
+    "BlockRecord",
+    "FileRecord",
+]
+
+
+#: 超过这个字节数的产物**不进 git 的树**：提交里只放指针（规格 §0.5①）。
+INLINE_MAX_BYTES = 64 * 1024
+#: 一次 run 能往 CAS 里放的总字节上限（规格 §0.5④ / AgentFootprint 的保留量教训）。
+ARCHIVE_BUDGET_BYTES = 64 * 1024 * 1024
+
+
+@dataclass(frozen=True)
+class FileRecord:
+    """One produced file as the trace records it."""
+
+    path: str
+    sha256: str
+    bytes: int
+    lines: int
+    #: True = 正文进了 git 的树；False = 只提交了指针（正文在 CAS 里）。
+    inline: bool
+    #: False = 连 CAS 都没放（归档预算用尽）—— 痕迹仍留指针。
+    # blame: fail-closed — 省略时必须说"没存"，不许默认宣称存了（改前是 True，是危险方向）
+    stored: bool = False
+
+    def as_pointer(self) -> dict[str, Any]:
+        return {
+            "path": self.path,
+            "sha256": self.sha256,
+            "bytes": self.bytes,
+            "lines": self.lines,
+            "s
+... (truncated, 12980 chars total) ...
+ ...]:
+        return tuple(self._records.values())
+
+    def log(self, path: str) -> tuple[tuple[str, str, str], ...]:
+        """``(commit, author, subject)`` for a traced path, newest first — via real ``git log``."""
+        result = self._git_run(
+            "log", "--format=%H\x1f%an\x1f%s", "--", f"*/{path}", check=False
+        )
+        entries: list[tuple[str, str, str]] = []
+        for line in result.stdout.splitlines():
+            parts = line.split("\x1f")
+            if len(parts) == 3:
+                entries.append((parts[0], parts[1], parts[2]))
+        return tuple(entries)
+
+=== path: src/bobanana6/services/command_guard.py
+=== object_ref: code:src/bobanana6/services/command_guard.py
+=== source_sha256: 115daf3a550625ffd42e0e54f328257ea73e68d932c4b02930cebf7e5aaba5b5
+=== tags: MG7M
+"""Refuse an inline interpreter script in ``shell.run`` -- make it a file first.
+
+Why this exists (measured, not a style preference): a block-level worker rewrote
+the whole multi-thousand-character program every turn instead of editing the
+previous one, because the program never landed on disk -- 14 of 32 ``shell.run``
+calls in one measured run were ``python3 << 'EOF'`` heredocs. Nothing on disk
+means nothing to patch, so ``files.patch`` was never called and every turn paid
+for a full rewrite.
+
+The rule is deliberately **high precision / low recall** (see
+``改动文档-守卫-20261007`` §2): only an *unambiguous* inline script is refused.
+``ls`` / ``cat`` / ``python3 script.py`` / a short ``python3 -c "print(1+1)"``
+run untouched. A refusal names ``violated`` / ``expected`` / ``got`` and points
+at the fix. It refuses **that one call** -- the registry turns the raised error
+into a failed ``ToolResult``, so the block keeps going, it is never judged dead.
+
+Pure and dependency-free: no model, no I/O, no domain vocabulary. The interpreter
+names and flag names below are language runtimes, not task concepts.
+"""
+
+from __future__ import annotations
+
+import re
+import shlex
+from collections.abc import Sequence
+
+__all__ = [
+    "INLINE_CODE_MAX_CHARS",
+    "inline_script_problem",
+]
+
+#: A ``-c`` / ``-e`` / ``-r`` body shorter than this is treated as a one-liner
+#: and let through. Why 200: the measured problem scripts were 3k-11k characters
+#: (7,385 longest before the change, 10,876 after), so 200 sits ~20x below the
+#: smallest real script while leaving generous room for a genuine one-liner.
+#: A body with any newline is a script regardless of length and is refused too.
+INLINE_CODE_MAX_CHARS = 200
+
+#: Command separators that end one simple command and begin another. ``>`` / ``<``
+#: are *n
+... (truncated, 12860 chars total) ...
+lag}`", command)
+
+    return ""
+
+
+def _refuse(violated: str, command: str) -> str:
+    """The named refusal: violated / expected / got, plus the way out."""
+    got = command.strip().replace("\n", " ")[:80]
+    return (
+        "shell.run refused an inline script "
+        f"(violated: {violated}; "
+        "expected: the script is a file first -- write it with `files.write`, "
+        "then run it as `python3 <file>`; "
+        f"got: {got!r}). "
+        "Next: put the script in a file, then change the few wrong lines with "
+        "`files.patch` instead of rewriting the whole thing."
+    )
+
+=== path: src/bobanana6/services/rejections.py
+=== object_ref: code:src/bobanana6/services/rejections.py
+=== source_sha256: 4116646b5b7e06262669cb7c085bc8fc92d27aa2bf75abd6df0c8b14258d3693
+=== tags: MG7S
+"""§形式主义-3：拒绝文案的**单一渲染器**（发生了什么 / 下一步 / 例子）。
+
+同一个仓里原来有五种拒绝风格，其中四种只告诉模型"不行"，不告诉它"下一步做什么"。
+这里把模型可见的那一句统一成固定三段；**错误码（`code`）一个都不改** —— 外部有代码
+按 code 做分支，改文案不能改协议。
+
+判据（任务书 §3）：
+  · 5 个 code 各触发一次，模型可见文案必须同时含「下一步：」与「例子：」；
+  · 「下一步」必须以动词开头、带具体对象 —— `请检查你的输入` 这类空话直接判红。
+"""
+
+from __future__ import annotations
+
+__all__ = [
+    "RENDERED_CODES",
+    "RejectionTextError",
+    "render_for_code",
+    "render_rejection",
+]
+
+#: 走统一渲染的 code（**只**决定"模型看到的那句话怎么写"，不改变 code 本身）。
+RENDERED_CODES: frozenset[str] = frozenset(
+    {
+        "write_outside_region",
+        "frozen_path",
+        "patch_old_string",
+        "json_parse",
+        "not_read",
+        # 信封失败同族：空 / 非 JSON / 截断 / 非对象，下一步与"只发一个 JSON 对象"相同
+        "empty",
+        "not_json",
+        "malformed_json",
+        "truncated_answer",
+        "not_an_object",
+    }
+)
+
+#: 「下一步」允许的动词开头（任务书要求：动词开头 + 具体对象，不许"请检查"这类空话）。
+_NEXT_STEP_VERBS: tuple[str, ...] = (
+    "删", "移", "改", "写", "读", "调", "重", "用", "把", "先", "换", "停", "给", "在", "按", "只",
+)
+
+
+class RejectionTextError(ValueError):
+    """「下一步」写成空话（不是动词开头 / 没有具体对象）—— 文案不合格，不许发出去。"""
+
+
+def _check_next_step(next_step: str) -> None:
+    text = str(next_step or "").strip()
+    if len(text) < 4 or not text.startswith(_NEXT_STEP_VERBS):
+        raise RejectionTextError(
+            f"the next step {text!r} is not actionable: start with a verb "
+            f"(one of {_NEXT_STEP_VERBS}) and name the object"
+        )
+
+
+def render_rejection(code: str, *, what: str, next_step: str, example: str) -> str:
+    """固定三段。`code` 只用于调用方分支，不进入文案（错误码另由 feedback 带）。"""
+    _check_next_step(next_step)
+    body = str(example).strip() or "<minimal correct example>"
+    return (
+        f"发生了什么：{str(what).strip()}\n"
+        f"下一步：{str(next_step).strip()}\n"
+        f"例子：{body}"
+    )
+
+
+def render_for_code
+... (truncated, 3279 chars total) ...
+les.patch path='<file>' edits=[{oldText: '<逐字原文>', newText: '<新文>'}]",
+        )
+    if code in ("not_read",):
+        return render_rejection(
+            code,
+            what=what,
+            next_step="先调用 sources.read 或 sources.snapshot 取到数据，再交答案",
+            example="sources.read ref='<authorized source>'",
+        )
+    # 其余（empty / not_json / malformed_json / truncated_answer / not_an_object）
+    return render_rejection(
+        "json_parse",
+        what=what,
+        next_step="只发送一个 JSON 对象：第一个字符是 '{'，前面不要写任何说明",
+        example=fallback or "<the answer contract's shape>",
+    )
+
+=== path: src/bobanana6/services/trace_record.py
+=== object_ref: code:src/bobanana6/services/trace_record.py
+=== source_sha256: ba2eab11f0e60cbde19f79a1778615f10c99d2a5f15e330fa50d0edc757ea133
+=== tags: MG7L
+"""现场记录层：append-only 事件流（``<workspace>/.bb6/trace/events.jsonl``）。
+
+为什么要有它（上一轮 v40 的现场，事后三个问题一个都答不上）：
+
+```
+① 模型在每一步到底看到了什么？   —— 只有一份 brief，中途上下文没记录
+② 上下文是在哪一步被谁改的？     —— 裁剪/压缩发生了几次、砍了什么，不知道
+③ 工具到底有没有生效？           —— 落盘成功与否只能靠事后 ls 推断
+```
+
+结构照 dsh 的会话存储（事件溯源 + request/context 留档 + call/result 成对 +
+压缩留痕），**只借结构，不抄代码**：
+
+* **只追加**：每条记录一次 ``os.write``（``O_APPEND``），从不回写已完成的行。
+  进程崩溃后重跑**接在同一个文件后面**：``seq`` 续号，``prev`` 接上最后一条的摘要。
+* **失败也写**：``run/end`` 由调用方在 ``finally`` 里落，异常/超时同样有终态。
+* **成对可查**：``tool/call`` 与 ``tool/result`` 用 ``call_id`` 关联；
+  ``model/request`` 与 ``model/response`` 用 ``src_seq`` 关联；配不上时
+  ``tools/check_trace.py`` 能判出来。
+* **裁剪留痕**：要裁一段原文，必须同时写下原始长度与裁剪规则
+  （``{"chars": N, "truncated": true, "rule": "head10000+tail10000"}``）。
+
+字段最小集（``A1``，少一个就不合格）::
+
+    run_id   一次运行
+    seq      单调递增（本文件内连续）
+    t        毫秒时间戳
+    type     事件类型（见 ``EVENT_TYPES``）
+    block_id 哪个块（read/write/verify；跑测级事件为空串）
+    step     块内第几步（没有就 0）
+    payload  原样内容（裁剪必须带规则 + 原始长度）
+    src_seq  指向产生这条的事件（能溯源；没有就 null）
+
+另加 ``prev``：上一条**原始行字节**的 sha256。它让"行被改写"可被判出来
+（改中间任何一行，下一行的 ``prev`` 就对不上），``check_trace.py`` 拿它做校验。
+这不是对最小集的替代，是补一条篡改证据。
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+import threading
+import time
+from collections import Counter
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+__all__ = [
+    "ARTIFACT_IGNORED",
+    "ARTIFACT_WRITE",
+    "BLOCK_END",
+    "BLOCK_START",
+    "EVENT_TYPES",
+    "MANIFEST_FILE",
+    "MODEL_REQUEST",
+    "MODEL_RESPONSE",
+    "PRUNE",
+    "RUN_END",
+    "RUN_START",
+    "TOOL_CALL",
+    "TOOL_RESULT",
+    "TRACE_DIR",
+    "TRACE_TEXT_LIMIT",
+    "VERIFY_REPORT",
+    "TraceRecord",
+    "clip_text",
+    "events_path",
+]
+
+RUN_START = "run/start"
+BLOCK_START = "blo
+... (truncated, 15220 chars total) ...
+trace``，让宿主侧能拿它做校验。不是第二套记录。
+        """
+        target = Path(directory) / TRACE_DIR
+        try:
+            target.mkdir(parents=True, exist_ok=True)
+            if self.path.exists():
+                shutil.copyfile(self.path, target / EVENTS_FILE)
+            if self.manifest_path.exists():
+                shutil.copyfile(self.manifest_path, target / MANIFEST_FILE)
+        except OSError:
+            return None
+        return target
+
+    def close_if_open(self) -> None:
+        """Idempotent close for a ``finally`` that may run twice."""
+        if self._fd >= 0:
+            self.close()
