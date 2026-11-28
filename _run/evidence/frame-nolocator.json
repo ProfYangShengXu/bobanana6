@@ -1,1 +1,0 @@
-{"understanding": "这次要为仓库每个源文件写一条 AOCI 条目，交付 entries.json；判定口径写在 contracts/aoci-batch.yaml 的 constraints 与 tools/check_entries.py。", "sources": [{"ref": "g", "locator": "/nonexistent/x.md", "purpose": "p"}], "risks": ["E 字母容易按印象写"], "open_questions": []}

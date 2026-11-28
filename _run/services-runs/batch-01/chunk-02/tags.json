@@ -1,6 +1,0 @@
-{
-  "src/bobanana6/services/artifacts.py": "MG7M",
-  "src/bobanana6/services/command_guard.py": "MG7M",
-  "src/bobanana6/services/rejections.py": "MG7S",
-  "src/bobanana6/services/trace_record.py": "MG7L"
-}

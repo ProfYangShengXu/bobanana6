@@ -1,4 +1,0 @@
-reference:
-  - {ref: frame, locator: /x/frame.json}
-  - {ref: grammar, locator: /x/entry-grammar.md}
-  - {ref: examples, locator: /x/examples.md}
